@@ -14,6 +14,7 @@ export default function ({ parentElement, data }) {
   const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
   if (preference.matches) return;
   const value = root.querySelector(".value");
+  value.textContent = format(0);
   const figure = root.querySelector("img");
   const orbs = [...root.querySelectorAll(".orb")];
   const start = performance.now();

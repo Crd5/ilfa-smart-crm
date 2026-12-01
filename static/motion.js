@@ -34,6 +34,7 @@ export default function () {
     });
     // Для скринридера сразу доступно итоговое значение.
     element.setAttribute("aria-label", final);
+    element.textContent = format.format(0) + suffix;
     const start = performance.now();
     function tick(time) {
       const progress = Math.min((time - start) / 640, 1);
@@ -50,10 +51,16 @@ export default function () {
 
   function register() {
     for (const element of app.querySelectorAll('.facts, .facts b, [class*="st-key-card_"]')) {
-      if (!seen.has(element)) {
-        observer.observe(element);
-        seen.add(element);
+      if (seen.has(element)) continue;
+      seen.add(element);
+      if (element.matches(".facts b") && !preference.matches) {
+        const bounds = element.getBoundingClientRect();
+        if (bounds.height > 0 && bounds.bottom > 0 && bounds.top < window.innerHeight - 24) {
+          count(element);
+          continue;
+        }
       }
+      observer.observe(element);
     }
   }
 
