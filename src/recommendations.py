@@ -155,11 +155,13 @@ def get_recommendations(
     *,
     session: Session,
     service_rules: Mapping[int, ServiceRule] | None = None,
+    signals: Mapping[int, str] | None = None,
 ) -> pd.DataFrame:
     """Return the highest priority applicable suggestion per patient as of a date.
 
     Without service mappings only the inactive-patient rule is available.
-    The session is owned by the caller.
+    `signals` maps a patient to the reason why treatment looks unfinished
+    (comments, paused orthodontics). The session is owned by the caller.
     """
     segments = get_segments(as_of, session=session)
     history = defaultdict(list)
@@ -185,6 +187,16 @@ def get_recommendations(
         recommendation = _choose_recommendation(
             history.get(segment.patient_id, []), as_of, segment.is_inactive, segment.recency_days,
         )
+        reason = (signals or {}).get(segment.patient_id)
+        if reason and (recommendation is None or recommendation.priority < 90):
+            recommendation = _Recommendation(
+                rule="unfinished",
+                reason=reason,
+                offer="Связаться и договориться о завершении лечения",
+                message="",
+                priority=90,
+                requires_review=True,
+            )
         if recommendation is not None:
             suggestions.append({
                 "patient_id": segment.patient_id,

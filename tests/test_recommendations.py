@@ -183,3 +183,9 @@ class RecommendationsTest(TestCase):
         result = self.recommendations(date(2024, 3, 1)).set_index("patient_id")
 
         self.assertEqual(result["rule"].to_dict(), {1: "inactive", 3: "hygiene_only"})
+
+    def test_signal_outranks_inactive_rule_and_needs_review(self):
+        self.add_visit(1, date(2024, 1, 1), 6)
+        result = get_recommendations(date(2024, 12, 1), session=self.session, signals={1: "Ждём работу"})
+        row = result.iloc[0]
+        self.assertEqual((row["rule"], row["reason"], bool(row["requires_review"])), ("unfinished", "Ждём работу", True))
