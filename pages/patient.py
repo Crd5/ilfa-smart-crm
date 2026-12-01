@@ -47,9 +47,9 @@ chips = []
 if pd.notna(segment["segment"]):
     chips.append(ui.chip(ui.SEGMENTS[segment["segment"]], ui.SEGMENT_COLORS[segment["segment"]], solid=True))
 if card["sex"]:
-    chips.append(ui.chip({"Жен": "женщина", "Муж": "мужчина"}.get(card["sex"], card["sex"]), "#5D6168"))
+    chips.append(ui.chip({"Жен": "женщина", "Муж": "мужчина"}.get(card["sex"], card["sex"]), "#5B6478"))
 if isinstance(offer["signal"], str) and offer["signal"]:
-    chips.append(ui.chip(offer["signal"], "#D63B63"))
+    chips.append(ui.chip(offer["signal"], "#EF6461", solid=True))
 st.html(f'<h2 style="margin:.4rem 0 .5rem">{card["full_name"]}</h2><div style="display:flex;gap:.4rem;flex-wrap:wrap">'
         f'{"".join(chips)}</div>')
 
@@ -87,7 +87,7 @@ with right:
         amount=("amount", lambda v: float(pd.to_numeric(v).fillna(0).sum())),
         services=("service", lambda v: ", ".join(v.head(4)) + (" и др." if len(v) > 4 else "")),
     )
-    chart = alt.Chart(timeline).mark_circle(color="#D63B63", opacity=0.85, stroke="#FAF6EE", strokeWidth=1).encode(
+    chart = alt.Chart(timeline).mark_circle(color="#3346D3", opacity=0.85, stroke="#FFFFFF", strokeWidth=1).encode(
         x=alt.X("visit_date:T", title=None, axis=alt.Axis(format="%d.%m.%y", tickCount=6)),
         y=alt.Y("category:N", title=None, sort=alt.EncodingSortField("amount", op="sum", order="descending"),
                 axis=alt.Axis(ticks=False, domain=False, labelLimit=170)),
@@ -104,15 +104,12 @@ table = lines.groupby(["visit_id", "visit_date"], as_index=False, sort=False).ag
     doctors=("doctor", lambda v: ", ".join(dict.fromkeys(d for d in v if d))),
     total=("visit_total", "first"),
 )
-st.dataframe(
-    table.assign(total=table["total"].map(ui.money)), hide_index=True, width="stretch",
-    column_order=["visit_date", "services", "doctors", "total"],
-    column_config={
-        "visit_date": st.column_config.DateColumn("Дата", format="DD.MM.YYYY", width="small"),
-        "services": st.column_config.TextColumn("Услуги", width="large"),
-        "doctors": st.column_config.TextColumn("Врач", width="small"),
-        "total": st.column_config.TextColumn("Сумма", width="small"),
-    },
+rows = "".join(
+    f"<tr><td>{row.visit_date:%d.%m.%Y}</td><td>{row.services}</td><td>{row.doctors}</td><td>{ui.money(row.total)}</td></tr>"
+    for row in table.itertuples()
 )
+st.html(f"""<table class="plain visits"><thead><tr><th>Дата</th><th>Услуги</th><th>Врач</th><th>Сумма</th></tr></thead>
+    <tbody>{rows}</tbody></table><style>.visits td:nth-child(2) {{ text-align: left; white-space: normal; }}
+    .visits th:nth-child(2) {{ text-align: left; }}</style>""")
 st.html('<p class="note">Врачи показаны номерами, комментарии администраторов не выводятся: '
         'из них берутся только признаки незавершённого лечения.</p>')

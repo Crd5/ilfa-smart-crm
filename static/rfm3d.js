@@ -93,7 +93,7 @@ async function start(host, state) {
   state.update();
 
   // Orbit by hand: no extra libraries.
-  const view = { theta: -0.75, phi: 0.32, radius: 3.9, auto: true };
+  const view = { theta: -0.75, phi: 0.34, radius: 4.7, auto: true };
   const pointer = new THREE.Vector2(9, 9);
   let drag = null;
   const canvas = renderer.domElement;

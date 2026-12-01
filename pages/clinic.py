@@ -34,7 +34,7 @@ monthly["peak"] = monthly["label"] == peak["label"]
 bars = alt.Chart(monthly).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, width={"band": 0.72}).encode(
     x=alt.X("label:O", title=None, sort=None, axis=alt.Axis(labelAngle=0)),
     y=alt.Y(f"{field}:Q", title=title, axis=alt.Axis(format=fmt, tickCount=4)),
-    color=alt.Color("peak:N", legend=None, scale=alt.Scale(domain=[True, False], range=["#D63B63", "#F2C6D2"])),
+    color=alt.Color("peak:N", legend=None, scale=alt.Scale(domain=[True, False], range=["#3346D3", "#C9D1F5"])),
     tooltip=[alt.Tooltip("label:O", title="Месяц"), alt.Tooltip(f"{field}:Q", title=title, format=fmt)],
 )
 st.altair_chart(bars.properties(height=260), width="stretch")
@@ -59,7 +59,7 @@ with left:
         y=alt.Y("category:N", sort="-x", title=None, axis=alt.Axis(labelLimit=180, ticks=False, domain=False)),
         x=alt.X("amount:Q", title=None, axis=None, scale=alt.Scale(domain=[0, by_category["amount"].max() * 1.45])),
     )
-    chart = base.mark_bar(color="#D63B63", cornerRadiusEnd=3, height=16) + base.mark_text(
+    chart = base.mark_bar(color="#3346D3", cornerRadiusEnd=3, height=16) + base.mark_text(
         align="left", dx=6, color="#33383E", fontSize=12).encode(text="label:N")
     st.altair_chart(chart.properties(height=34 * len(by_category)), width="stretch")
     top = by_category.iloc[0]
@@ -67,19 +67,12 @@ with left:
             f'из 425 названий услуг прайса.</p>')
 with right:
     st.subheader("Десять самых прибыльных услуг")
-    services = data["top_services"].assign(
-        service_name=lambda f: f["service_name"].map(display_service),
-        revenue=lambda f: f["revenue"].map(ui.money),
-        quantity=lambda f: f["quantity"].astype(int),
+    rows = "".join(
+        f"<tr><td>{display_service(row.service_name)}</td><td>{int(row.quantity)}</td><td>{ui.money(row.revenue)}</td></tr>"
+        for row in data["top_services"].itertuples()
     )
-    st.dataframe(
-        services[["service_name", "quantity", "revenue"]], hide_index=True, width="stretch", height=390,
-        column_config={
-            "service_name": st.column_config.TextColumn("Услуга"),
-            "quantity": st.column_config.NumberColumn("Раз", format="%d", width="small"),
-            "revenue": st.column_config.TextColumn("Выручка", width="small"),
-        },
-    )
+    st.html(f"""<table class="plain"><thead><tr><th>Услуга</th><th>Раз</th><th>Выручка</th></tr></thead>
+        <tbody>{rows}</tbody></table>""")
     st.html('<p class="note">Это выручка, а не прибыль: себестоимости услуг в выгрузке нет.</p>')
 
 # Patient base in RFM space

@@ -63,13 +63,13 @@ with result:
         {"uplift": u / 2, "profit": campaign_roi(len(test), u / 200, check, margin, cost)["profit"] / 1000}
         for u in range(0, 41)
     ])
-    line = alt.Chart(curve).mark_line(color="#D63B63", strokeWidth=2.5).encode(
+    line = alt.Chart(curve).mark_line(color="#3346D3", strokeWidth=2.5).encode(
         x=alt.X("uplift:Q", title="прирост возврата, %"),
         y=alt.Y("profit:Q", title="прибыль, тыс. ₽", axis=alt.Axis(tickCount=4)),
         tooltip=[alt.Tooltip("uplift:Q", title="Прирост, %"), alt.Tooltip("profit:Q", title="Прибыль, тыс. ₽", format=",.0f")],
     )
-    zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#D63B63", strokeDash=[4, 4]).encode(y="y:Q")
-    now = alt.Chart(pd.DataFrame({"x": [uplift * 100]})).mark_rule(color="#1D1F24").encode(x="x:Q")
+    zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#3346D3", strokeDash=[4, 4]).encode(y="y:Q")
+    now = alt.Chart(pd.DataFrame({"x": [uplift * 100]})).mark_rule(color="#141A2E").encode(x="x:Q")
     st.altair_chart((line + zero + now).properties(height=170), width="stretch")
     breakeven = next((row.uplift for row in curve.itertuples() if row.profit > 0), None)
     if breakeven is not None:
@@ -81,7 +81,7 @@ st.subheader("Сообщения")
 # One example per reason and tone, so the preview shows how the text changes.
 preview = test.sort_values(["priority", "expected_payment"], ascending=False).drop_duplicates(["rule", "tone"]).head(6)
 for row in preview.itertuples(index=False):
-    st.html(f"""<div style="display:grid;grid-template-columns:15rem 1fr;gap:1.2rem;padding:.8rem 0;border-bottom:1px solid #E6DFD3">
+    st.html(f"""<div style="display:grid;grid-template-columns:15rem 1fr;gap:1.2rem;padding:.8rem 0;border-bottom:1px solid #E3E8F2">
         <div><b>{row.full_name}</b><br><span class="note">{ui.RULES[row.rule]} · {ui.TONE_LABELS[row.tone].lower()}</span></div>
         <div>{row.message}</div></div>""")
 export = audience[["patient_id", "group", "rule", "tone", "reason", "message"]].assign(

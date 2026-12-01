@@ -9,17 +9,17 @@ toolbarMode = "minimal"
 
 [theme]
 base = "light"
-primaryColor = "#D63B63"
-backgroundColor = "#FAF6EE"
-secondaryBackgroundColor = "#F3ECE1"
-textColor = "#1D1F24"
-borderColor = "#E6DFD3"
+primaryColor = "#3346D3"
+backgroundColor = "#EDF1F7"
+secondaryBackgroundColor = "#E4E9F3"
+textColor = "#141A2E"
+borderColor = "#D9DFEB"
 showWidgetBorder = true
-baseRadius = "10px"
+baseRadius = "14px"
 font = "Onest, sans-serif"
 headingFont = "Onest, sans-serif"
 codeFont = "ui-monospace, monospace"
-chartCategoricalColors = ["#D63B63", "#2E9C7E", "#3346D3", "#D99A26", "#5D6168"]
+chartCategoricalColors = ["#3346D3", "#22A88E", "#E9A23B", "#EF6461", "#5B6478"]
 
 [[theme.fontFaces]]
 family = "Onest"
@@ -34,4 +34,4 @@ weight = "400 700"
 unicodeRange = "U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116"
 
 [theme.sidebar]
-backgroundColor = "#F3ECE1"
+backgroundColor = "#E4E9F3"
