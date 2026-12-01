@@ -59,8 +59,8 @@ class PersonalizationTest(TestCase):
             (5, 7, date(2026, 9, 1), "", "Ортодонтическая коррекция (плановое посещение)", 3000),
             (5, 8, date(2026, 9, 20), "", "Ортодонтическая коррекция (плановое посещение)", 3000),
         ), as_of=date(2026, 9, 30))
-        self.assertEqual(signals[1][1], 50000)
+        self.assertEqual(signals[1][2], 50000)
         self.assertNotIn(2, signals)
-        self.assertEqual(signals[3][1], 70000)
-        self.assertIn("коррекций 2", signals[4][0])
+        self.assertEqual(signals[3][2], 70000)
+        self.assertIn("коррекций 2", signals[4][1])
         self.assertNotIn(5, signals)

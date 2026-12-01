@@ -43,8 +43,8 @@ EXTRA_PAYMENT = re.compile(r"доплат\w*[^\d]{0,25}(\d{1,3}(?:\s?\d{3})+|\d{
 DOCTOR_IN_NAME = re.compile(r"\s*\(\s*[А-ЯЁ][а-яё]+ [А-ЯЁ]\.\s?[А-ЯЁ]\.[^)]*\)")
 
 TONES = {
-    "parent": "Родителю: спокойно и без боли",
-    "reliability": "Надёжность и гарантия",
+    "parent": "Родителю",
+    "reliability": "Надёжность",
     "care": "Забота",
 }
 TONE_LINES = {
@@ -124,8 +124,8 @@ def load_history(as_of: date, *, session: Session) -> pd.DataFrame:
     return history
 
 
-def unfinished_signals(history: pd.DataFrame, as_of: date) -> dict[int, tuple[str, int]]:
-    """Patient -> (reason, expected payment) for treatment that looks unfinished."""
+def unfinished_signals(history: pd.DataFrame, as_of: date) -> dict[int, tuple[str, str, int]]:
+    """Patient -> (kind, reason, expected payment) for treatment that looks unfinished."""
     signals = {}
     lower = history["service"].str.lower()
     crown_price = history.loc[lower.str.contains(IMPLANT_CROWN), "amount"].median()
@@ -141,17 +141,20 @@ def unfinished_signals(history: pd.DataFrame, as_of: date) -> dict[int, tuple[st
 
         if comment and OPEN_COMMENT.search(comment):
             signals[patient_id] = (
+                "Работа ждёт пациента или доплаты",
                 f"В последнем визите {last_visit['visit_date'].iloc[0]:%d.%m.%Y} работа ожидает пациента или доплаты.",
                 extra_payment(comment),
             )
         elif len(implants) and (crowns.empty or crowns.max() < implants.max()):
             signals[patient_id] = (
+                "Нет коронки на импланте",
                 f"Имплант установлен {implants.max():%d.%m.%Y}, коронка на имплант в истории не записана.",
                 int(crown_price) if pd.notna(crown_price) else 0,
             )
         elif len(ortho) >= 2 and ortho.max() < as_of - timedelta(days=ORTHO_PAUSE_DAYS):
             per_visit = visits.groupby("visit_id")["amount"].sum().median()
             signals[patient_id] = (
+                "Пропущена коррекция брекетов",
                 f"Ортодонтическое лечение: коррекций {len(ortho)}, последняя {ortho.max():%d.%m.%Y}. "
                 f"Плановый интервал около месяца.",
                 int(per_visit) if pd.notna(per_visit) else 0,
@@ -168,7 +171,7 @@ def get_offers(as_of: date, *, session: Session) -> pd.DataFrame:
         as_of,
         session=session,
         service_rules=service_rules(names),
-        signals={patient_id: reason for patient_id, (reason, _) in signals.items()},
+        signals={patient_id: reason for patient_id, (_, reason, _) in signals.items()},
     )
     categories = history.groupby("patient_id")["category"].agg(set)
     offers["tone"] = offers["patient_id"].map(lambda pid: tone(categories.get(pid, set())))
@@ -180,7 +183,11 @@ def get_offers(as_of: date, *, session: Session) -> pd.DataFrame:
     lower = history["service"].str.lower()
     permanent_price = history.loc[lower.str.contains(PERMANENT) & ~lower.str.contains(TEMPORARY), "amount"].median()
     offers["expected_payment"] = [
-        signals.get(pid, ("", 0))[1] or (int(permanent_price) if rule == "stage_review" else 0)
+        signals.get(pid, ("", "", 0))[2] or (int(permanent_price) if rule == "stage_review" else 0)
+        for pid, rule in zip(offers["patient_id"], offers["rule"])
+    ]
+    offers["signal"] = [
+        "Временная пломба или коронка" if rule == "stage_review" else signals.get(pid, ("",))[0] if rule == "unfinished" else ""
         for pid, rule in zip(offers["patient_id"], offers["rule"])
     ]
     return offers
