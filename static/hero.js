@@ -1,48 +1,68 @@
-// Overview hero: the sum counts up, rows appear one by one, the mascot leans toward the cursor.
 export default function ({ parentElement, data }) {
   const root = parentElement.querySelector(".hero");
+  const format = (value) => value.toFixed(data.decimals).replace(".", ",");
   root.innerHTML = `
     <div class="text">
-      <div class="number"><span class="value">0</span><small>${data.unit}</small></div>
+      <div class="number"><span class="value" aria-label="${format(data.total)}">${format(data.total)}</span><small>${data.unit}</small></div>
       <p class="caption">${data.caption}</p>
       <table>${data.rows.map(([kind, n, sum]) =>
         `<tr><td>${kind}</td><td class="n">${n}</td><td class="sum">${sum}</td></tr>`).join("")}</table>
     </div>
-    <div class="stage"><div class="floor"></div><img src="/app/static/${data.image}" alt="Моляр Молярович"></div>`;
+    <div class="stage"><i class="orb"></i><i class="orb"></i><i class="orb"></i>
+      <div class="floor"></div><img src="/app/static/${data.image}" alt="Моляр Молярович"></div>`;
 
+  const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+  if (preference.matches) return;
   const value = root.querySelector(".value");
   const figure = root.querySelector("img");
-  const floor = root.querySelector(".floor");
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const orbs = [...root.querySelectorAll(".orb")];
   const start = performance.now();
-  const format = (x) => x.toFixed(data.decimals).replace(".", ",");
-  root.querySelectorAll("tr").forEach((row, i) => { row.style.animationDelay = `${300 + i * 90}ms`; });
-
-  const target = { x: 0, y: 0 };
-  const now = { x: 0, y: 0 };
-  const onMove = (event) => {
-    const box = root.getBoundingClientRect();
-    target.x = Math.max(-1, Math.min(1, (event.clientX - box.right + box.width / 4) / (window.innerWidth / 2)));
-    target.y = Math.max(-1, Math.min(1, (event.clientY - box.top - box.height / 2) / (window.innerHeight / 2)));
-  };
-  window.addEventListener("pointermove", onMove);
+  root.querySelectorAll("tr").forEach((row, i) => { row.style.animationDelay = `${i * 60}ms`; });
 
   let frame = 0;
+  let counting = true;
+  let x = 0;
+  let y = 0;
+  let tx = 0;
+  let ty = 0;
   const tick = (time) => {
-    frame = requestAnimationFrame(tick);
-    if (document.hidden) return;
-    const t = reduced ? 1 : Math.min(1, (time - start) / 1200);
-    value.textContent = format(data.total * (1 - Math.pow(1 - t, 4)));
-    now.x += (target.x - now.x) * 0.08;
-    now.y += (target.y - now.y) * 0.08;
-    const lift = reduced ? 0 : Math.sin(time / 900) * 6;
-    figure.style.transform = `translateY(${lift}px) rotateY(${now.x * 20}deg) rotateX(${-now.y * 10}deg)`;
-    floor.style.transform = `translateX(${now.x * -16}px) scale(${1 - lift / 50})`;
+    frame = 0;
+    const progress = preference.matches ? 1 : Math.min(1, (time - start) / 820);
+    if (counting) {
+      value.textContent = format(data.total * (1 - (1 - progress) ** 4));
+      counting = progress < 1;
+    }
+    x += (tx - x) * .13;
+    y += (ty - y) * .13;
+    figure.style.transform = preference.matches ? "" : `rotateY(${x * 13}deg) rotateX(${-y * 9}deg)`;
+    orbs.forEach((orb, index) => {
+      const depth = [23, 12, 31][index];
+      orb.style.transform = preference.matches ? "" : `translate(${x * depth}px, ${y * depth}px)`;
+    });
+    if (!preference.matches && (counting || Math.abs(tx - x) + Math.abs(ty - y) > .005)) schedule();
   };
-  frame = requestAnimationFrame(tick);
-
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(tick);
+  }
+  const move = (event) => {
+    if (event.pointerType !== "mouse" || preference.matches) return;
+    const box = root.getBoundingClientRect();
+    tx = 2 * (event.clientX - box.left) / box.width - 1;
+    ty = 2 * (event.clientY - box.top) / box.height - 1;
+    schedule();
+  };
+  const reset = () => {
+    tx = ty = 0;
+    schedule();
+  };
+  root.addEventListener("pointermove", move);
+  root.addEventListener("pointerleave", reset);
+  preference.addEventListener("change", reset);
+  schedule();
   return () => {
     cancelAnimationFrame(frame);
-    window.removeEventListener("pointermove", onMove);
+    root.removeEventListener("pointermove", move);
+    root.removeEventListener("pointerleave", reset);
+    preference.removeEventListener("change", reset);
   };
 }
