@@ -1,4 +1,4 @@
-// Streamlit can insert sections and replace facts after this component mounts.
+// Streamlit может добавлять секции и обновлять показатели после запуска компонента.
 export default function () {
   const app = document.querySelector('[data-testid="stMainBlockContainer"]');
   const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -32,7 +32,7 @@ export default function () {
     const format = new Intl.NumberFormat("ru-RU", {
       minimumFractionDigits: decimals, maximumFractionDigits: decimals,
     });
-    // Screen readers keep the final value while the visible digits animate.
+    // Для скринридера сразу доступно итоговое значение.
     element.setAttribute("aria-label", final);
     const start = performance.now();
     function tick(time) {

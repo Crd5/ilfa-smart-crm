@@ -122,7 +122,6 @@ button[kind="primary"] { box-shadow: 0 10px 22px -10px rgba(51, 70, 211, .8); }
   .lead-number { font-size: 3.4rem; }
 }
 @media (max-width: 640px) {
-  .block-container { padding-bottom: 6rem; }
   .page-head h1 { font-size: 2rem; }
   [class*="st-key-card_"] { padding: 1rem; }
   .facts { gap: .65rem; }
@@ -135,7 +134,6 @@ button[kind="primary"] { box-shadow: 0 10px 22px -10px rgba(51, 70, 211, .8); }
   .call .who b { white-space: normal; }
   .plain td + td, .plain th + th { padding-left: .5rem; }
   .plain td:first-child { overflow-wrap: anywhere; }
-  .st-key-card_patient_search [data-testid="stDataFrame"] { min-width: 0; }
 }
 </style>
 """
@@ -360,9 +358,10 @@ COMPANION_CSS = """
 .open .bubble { opacity: 1; transform: none; visibility: visible; }
 @media (max-width: 1200px) { .trigger img { width: 66px; } }
 @media (max-width: 640px) {
-  .companion { right: 10px; bottom: 10px; }
-  .trigger { background: #fff; box-shadow: 0 5px 18px #26347B36; padding: 3px; }
-  .trigger img { width: 48px; }
+  .companion { top: 5px; right: 12px; bottom: auto; z-index: 1000000; }
+  .trigger { background: #fff; box-shadow: 0 4px 14px #26347B24; padding: 2px; }
+  .trigger img { width: 42px; }
+  .bubble { top: calc(100% + 8px); bottom: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .bubble { transition: none; } }
 """
