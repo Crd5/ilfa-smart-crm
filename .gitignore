@@ -16,3 +16,7 @@ __pycache__/
 *.xlsb
 *.zip
 *.csv
+*.rar
+*.db
+*.sqlite
+*.sqlite3

@@ -38,6 +38,42 @@ python -m scripts.seed_demo
 
 Храните исходные карточки, выгрузки и локальные секреты вне истории Git.
 
+## Аналитика и рекомендации
+
+Три функции принимают сессию SQLAlchemy и календарные даты типа datetime.date. Следующий пример работает на синтетических данных из seed_demo.
+
+```python
+from datetime import date
+
+from sqlalchemy.orm import Session
+
+from src.analytics import get_dashboard, get_segments
+from src.db.connection import get_engine
+from src.recommendations import get_recommendations
+
+as_of = date(2026, 11, 18)
+with Session(get_engine()) as session:
+    dashboard = get_dashboard(date(2025, 1, 1), as_of, session=session)
+    segments = get_segments(as_of, session=session)
+    recommendations = get_recommendations(as_of, session=session)
+```
+
+Дашборд возвращает KPI, динамику, сезонный профиль и топ услуг. Общая выручка, исторический LTV и расходы пациента берутся из `visits.total_amount`, топ услуг — из `visit_services.line_amount`. Средний чек делит выручку в периоде на число визитов со строками услуг. Отдельно доступна выручка на все карточки.
+
+Сегментация возвращает основной сегмент и отдельные признаки: число визитов, давность, расходы, регулярность, высокие расходы, разовость и неактивность. Дата `as_of` включается в расчёт.
+
+По умолчанию рекомендации формируют приглашения для давно не посещавших клинику. Чтобы включить правила по услугам, передайте `service_rules` со связями ID услуги и `ServiceRule`. Неоднозначные этапы направляются сотруднику с пустым полем сообщения пациенту.
+
+При параллельном импорте выполняйте расчёты в транзакции PostgreSQL с уровнем `REPEATABLE READ`. Тогда запросы одного расчёта увидят один снимок данных.
+
+### Повторная сверка архива
+
+```bash
+python -m scripts.verify_analytics_archive --archive /path/to/anonymized.rar
+```
+
+Для RAR нужен `tar` с поддержкой формата. Для распакованного архива укажите `--xls-dir /path/to/cards`. Сверка сравнивает прямой расчёт по XLS с модулем на SQLite в памяти и выводит агрегаты. Результаты для защиты собраны в [отчёте](docs/analytics-results.md).
+
 ## Работа с кодом
 
 Состояние бэкенда, контракты данных и проверки для будущих агентов описаны в [AGENTS.md](AGENTS.md).
