@@ -1,15 +1,14 @@
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 
-from sqlalchemy import Table, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from src.db.connection import get_engine
 from src.db.models import Doctor, Patient, Service, Visit, VisitService
+from src.importer import catalog_ids
 
 
 CONSULTATION = "Консультация"
@@ -52,22 +51,6 @@ DEMO_VISITS = (
 )
 
 
-def _catalog_ids(
-    session: Session, table: Table, name_field: str, names: Iterable[str]
-) -> dict[str, int]:
-    names = sorted(set(names))
-    name = table.c[name_field]
-    session.execute(
-        insert(table)
-        .values([{name_field: value} for value in names])
-        .on_conflict_do_nothing(index_elements=[name])
-    )
-    return {
-        value: row_id
-        for value, row_id in session.execute(select(name, table.c.id).where(name.in_(names)))
-    }
-
-
 def seed_demo_data(session: Session) -> int:
     """Загрузить синтетические записи и вернуть число новых визитов."""
     patient_names = {demo.patient: f"Пациент Демо {demo.patient:02d}" for demo in DEMO_VISITS}
@@ -76,9 +59,9 @@ def seed_demo_data(session: Session) -> int:
         for demo in DEMO_VISITS
         if demo.doctor is not None
     }
-    patients = _catalog_ids(session, Patient.__table__, "full_name", patient_names.values())
-    doctors = _catalog_ids(session, Doctor.__table__, "full_name", doctor_names.values())
-    services = _catalog_ids(session, Service.__table__, "name", SERVICE_PRICES)
+    patients = catalog_ids(session, Patient.__table__, "full_name", patient_names.values())
+    doctors = catalog_ids(session, Doctor.__table__, "full_name", doctor_names.values())
+    services = catalog_ids(session, Service.__table__, "name", SERVICE_PRICES)
 
     inserted = 0
     for demo in DEMO_VISITS:
@@ -86,6 +69,7 @@ def seed_demo_data(session: Session) -> int:
         service_lines = [
             {
                 "service_id": services[name],
+                "doctor_id": doctors[doctor_names[demo.doctor]] if demo.doctor is not None else None,
                 "quantity": quantity,
                 "unit_price": SERVICE_PRICES[name],
                 "line_amount": SERVICE_PRICES[name] * quantity,
@@ -96,7 +80,6 @@ def seed_demo_data(session: Session) -> int:
             insert(Visit)
             .values(
                 patient_id=patients[patient_names[demo.patient]],
-                doctor_id=doctors[doctor_names[demo.doctor]] if demo.doctor is not None else None,
                 visit_date=demo.visit_date,
                 source_file_hash=source_hash,
                 total_amount=sum(line["line_amount"] for line in service_lines),
