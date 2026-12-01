@@ -1,74 +1,78 @@
-// Molar Molyarovich follows the user down the page: each section has its own pose and hint.
-// While the page scrolls he leans with it; near the cursor he turns toward it; a click hides the hint.
 export default function ({ parentElement, data }) {
   const root = parentElement.querySelector(".companion");
-  root.innerHTML = `<div class="bubble"><b>Моляр Молярович</b><span></span></div><img alt="">`;
-  const bubble = root.querySelector(".bubble");
-  const text = bubble.querySelector("span");
+  root.innerHTML = `
+    <div class="bubble" id="companion-hint"><b>Моляр Молярович</b><span></span></div>
+    <button class="trigger" type="button" aria-label="Подсказка Моляра Моляровича"
+      aria-expanded="false" aria-controls="companion-hint"><img alt=""></button>`;
+  const text = root.querySelector(".bubble span");
+  const trigger = root.querySelector("button");
   const figure = root.querySelector("img");
   const poses = new Map(data.steps.map((step) => [step.pose, `/app/static/mascot-${step.pose}.png`]));
-  poses.forEach((src) => { new Image().src = src; }); // preload, so a pose change never blinks
+  poses.forEach((src) => { new Image().src = src; });
 
   let current = null;
+  let pinned = false;
+  let hoverStep = null;
+  const wide = window.matchMedia("(min-width: 1600px) and (hover: hover)");
   let hideTimer = 0;
-  const show = (step) => {
-    if (current === step) return;
+  function show(open) {
+    root.classList.toggle("open", open);
+    trigger.setAttribute("aria-expanded", String(open));
+  }
+
+  function pick() {
+    let step = data.steps[0];
+    for (const candidate of data.steps) {
+      const anchor = document.getElementById(`sec-${candidate.anchor}`);
+      if (anchor && anchor.getBoundingClientRect().top < window.innerHeight * .52) step = candidate;
+    }
+    step = hoverStep ?? step;
+    if (step === current) return;
+    const changed = current !== null;
     current = step;
     figure.src = poses.get(step.pose);
     text.textContent = step.text;
-    root.classList.remove("hop");
-    void root.offsetWidth; // restart the hop animation
-    root.classList.add("hop", "open");
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => root.classList.remove("open"), 7000);
-  };
-
-  // The section whose anchor is closest above the middle of the screen wins.
-  const anchors = data.steps.map((step) => [document.getElementById(`sec-${step.anchor}`), step]);
-  const pick = () => {
-    let best = data.steps[0];
-    for (const [element, step] of anchors) {
-      if (element && element.getBoundingClientRect().top < window.innerHeight * 0.55) best = step;
+    if (pinned || hoverStep || (changed && wide.matches)) {
+      show(true);
+      clearTimeout(hideTimer);
+      if (!pinned && !hoverStep) hideTimer = setTimeout(() => show(false), 5200);
     }
-    show(best);
-  };
+  }
 
-  let lean = 0;
-  let lastY = null;
-  const onScroll = (event) => {
-    const y = event.target.scrollTop ?? window.scrollY;
-    if (lastY !== null) lean = Math.max(-1, Math.min(1, lean + (y - lastY) / 120));
-    lastY = y;
+  function onPointer(event) {
+    const target = event.type === "pointerover" ? event.target : event.relatedTarget;
+    const hovered = event.pointerType === "mouse" && target instanceof Element
+      ? data.steps.find((step) => step.hover && target.closest(step.hover))
+      : null;
+    if (hoverStep === (hovered ?? null)) return;
+    hoverStep = hovered ?? null;
     pick();
-  };
-  document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    show(pinned || !!hoverStep);
+  }
 
-  const cursor = { x: 0 };
-  const onMove = (event) => {
-    const box = figure.getBoundingClientRect();
-    const dx = event.clientX - (box.left + box.width / 2);
-    const dy = event.clientY - (box.top + box.height / 2);
-    cursor.x = Math.hypot(dx, dy) < 320 ? Math.max(-1, Math.min(1, dx / 200)) : 0;
+  trigger.addEventListener("click", () => {
+    pinned = !pinned;
+    clearTimeout(hideTimer);
+    pick();
+    show(pinned);
+  });
+  const onKey = (event) => {
+    if (event.key !== "Escape") return;
+    pinned = false;
+    clearTimeout(hideTimer);
+    show(false);
   };
-  window.addEventListener("pointermove", onMove);
-  figure.addEventListener("click", () => root.classList.toggle("open"));
-  figure.addEventListener("pointerenter", () => root.classList.add("open"));
-
-  let turn = 0;
-  let frame = 0;
-  const tick = () => {
-    frame = requestAnimationFrame(tick);
-    lean *= 0.92;
-    turn += (cursor.x - turn) * 0.1;
-    figure.style.transform = `rotate(${lean * 8}deg) rotateY(${turn * 25}deg)`;
-  };
-  frame = requestAnimationFrame(tick);
-  setTimeout(pick, 300);
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("scroll", pick, { capture: true, passive: true });
+  document.addEventListener("pointerover", onPointer);
+  document.addEventListener("pointerout", onPointer);
+  pick();
 
   return () => {
-    cancelAnimationFrame(frame);
     clearTimeout(hideTimer);
-    document.removeEventListener("scroll", onScroll, { capture: true });
-    window.removeEventListener("pointermove", onMove);
+    document.removeEventListener("keydown", onKey);
+    document.removeEventListener("scroll", pick, { capture: true });
+    document.removeEventListener("pointerover", onPointer);
+    document.removeEventListener("pointerout", onPointer);
   };
 }

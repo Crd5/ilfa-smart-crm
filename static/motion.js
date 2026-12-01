@@ -23,10 +23,10 @@ export default function () {
 
   function count(element) {
     const final = element.textContent;
-    const parsed = final.match(/^(-?[\d  ]+(?:,\d+)?)([^\d.]*)$/);
+    const parsed = final.match(/^(-?\d+(?:[   ]\d{3})*(?:,\d+)?)([^\d.]*)$/);
     if (!parsed) return;
     const [, digits, suffix] = parsed;
-    const amount = Number(digits.replace(/[  ]/g, "").replace(",", "."));
+    const amount = Number(digits.replace(/[   ]/g, "").replace(",", "."));
     if (!Number.isFinite(amount) || amount === 0) return;
     const decimals = digits.split(",")[1]?.length ?? 0;
     const format = new Intl.NumberFormat("ru-RU", {
@@ -49,7 +49,7 @@ export default function () {
   }
 
   function register() {
-    for (const element of app.querySelectorAll('.facts b, [class*="st-key-card_"]')) {
+    for (const element of app.querySelectorAll('.facts, .facts b, [class*="st-key-card_"]')) {
       if (!seen.has(element)) {
         observer.observe(element);
         seen.add(element);

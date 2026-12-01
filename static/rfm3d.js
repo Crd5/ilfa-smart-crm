@@ -23,7 +23,7 @@ export default function (component) {
 async function start(host, state) {
   const THREE = await import(asset("vendor/three.module.min.js"));
   const canvasTest = document.createElement("canvas");
-  if (!canvasTest.getContext("webgl2") && !canvasTest.getContext("webgl")) {
+  if (!canvasTest.getContext("webgl2")) {
     host.innerHTML = '<p class="fallback">Браузер не поддерживает WebGL. Включите плоский вид.</p>';
     return () => {};
   }
@@ -97,7 +97,11 @@ async function start(host, state) {
   const pointer = new THREE.Vector2(9, 9);
   let drag = null;
   const canvas = renderer.domElement;
-  canvas.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; view.auto = false; });
+  canvas.addEventListener("pointerdown", (e) => {
+    onMove(e);
+    drag = { x: e.clientX, y: e.clientY, moved: false };
+    view.auto = false;
+  });
   window.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerleave", () => { pointer.set(9, 9); tooltip.style.opacity = 0; });
@@ -145,7 +149,7 @@ async function start(host, state) {
     frame = requestAnimationFrame(render);
     if (document.hidden) return;
     if (view.auto && !reduced) view.theta += 0.0012;
-    camera.position.setFromSphericalCoords(view.radius, Math.PI / 2 - view.phi, view.theta);
+    camera.position.setFromSphericalCoords(view.radius * Math.max(1, 1.07 / camera.aspect), Math.PI / 2 - view.phi, view.theta);
     camera.lookAt(0, -0.05, 0);
 
     // Colors ease toward the target, so switching a segment fades instead of jumping.
@@ -165,9 +169,10 @@ async function start(host, state) {
       const p = state.data.points[hovered];
       tooltip.innerHTML = `<b>${p.name}</b>${p.label}<br>${p.text}`;
       const screen = hit.point.clone().project(camera);
-      tooltip.style.left = `${((screen.x + 1) / 2) * 100}%`;
-      tooltip.style.top = `${((1 - screen.y) / 2) * 100}%`;
-      tooltip.style.transform = "translate(12px, -50%)";
+      const x = (screen.x + 1) / 2 * host.clientWidth;
+      const y = (1 - screen.y) / 2 * host.clientHeight;
+      tooltip.style.left = `${Math.min(x + 12, host.clientWidth - tooltip.offsetWidth - 8)}px`;
+      tooltip.style.top = `${Math.max(8, Math.min(y - tooltip.offsetHeight / 2, host.clientHeight - tooltip.offsetHeight - 8))}px`;
       tooltip.style.opacity = 1;
     } else {
       tooltip.style.opacity = 0;
@@ -175,8 +180,11 @@ async function start(host, state) {
 
     [...labels.children].forEach((label, i) => {
       const screen = ends[i].clone().applyMatrix4(world.matrixWorld).project(camera);
-      label.style.left = `${((screen.x + 1) / 2) * 100}%`;
-      label.style.top = `${((1 - screen.y) / 2) * 100}%`;
+      const x = (screen.x + 1) / 2 * host.clientWidth;
+      const y = (1 - screen.y) / 2 * host.clientHeight;
+      const halfWidth = label.offsetWidth / 2 + 8;
+      label.style.left = `${Math.max(halfWidth, Math.min(x, host.clientWidth - halfWidth))}px`;
+      label.style.top = `${Math.max(12, Math.min(y, host.clientHeight - 12))}px`;
     });
     renderer.render(scene, camera);
   };

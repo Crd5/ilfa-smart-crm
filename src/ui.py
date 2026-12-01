@@ -1,6 +1,7 @@
 """Shared pieces of the Streamlit interface: styles, labels, formatting and cached data."""
 
 from datetime import date
+from html import escape
 from pathlib import Path
 
 import altair as alt
@@ -56,8 +57,6 @@ p, li { text-wrap: pretty; }
 
 .page-head h1 { font-size: 2.3rem; line-height: 1.05; margin: 0; padding: 0; }
 .page-head p { margin: .4rem 0 0; color: #5B6478; font-size: 1.02rem; }
-.page-rule { display: none; }
-[data-testid="stElementContainer"]:has(.page-rule) { display: none; }
 [data-testid="stElementContainer"]:has([id^="sec-"]) { height: 0; margin-bottom: -1rem; }
 [id^="sec-"] { display: block; }
 
@@ -111,12 +110,9 @@ p, li { text-wrap: pretty; }
 .message { background: #F4F6FD; border-radius: 18px; padding: 1.1rem 1.25rem; font-size: 1.02rem; line-height: 1.6; }
 .formula { font-size: .95rem; color: #39425A; padding-top: .6rem; }
 
-.mascot { display: flex; align-items: flex-end; gap: .8rem; margin: 0 0 1rem; }
+.mascot { display: flex; align-items: center; gap: 1rem; padding: .8rem 0; }
 .mascot img { flex: none; filter: drop-shadow(0 14px 16px rgba(20, 30, 80, .18)); }
-.bubble { background: #FFFFFF; border-radius: 20px 20px 20px 6px; padding: .75rem 1rem; max-width: 44ch;
-  font-size: .97rem; line-height: 1.45; margin-bottom: 1.4rem;
-  box-shadow: 0 1px 2px rgba(20, 30, 60, .05), 0 14px 30px -18px rgba(30, 50, 130, .35); }
-.bubble b { display: block; font-size: .76rem; font-weight: 650; color: #3346D3; margin-bottom: .1rem; }
+.mascot p { margin: .25rem 0 0; color: #5B6478; }
 
 button[kind="primary"] { box-shadow: 0 10px 22px -10px rgba(51, 70, 211, .8); }
 @media (max-width: 900px) {
@@ -139,6 +135,7 @@ button[kind="primary"] { box-shadow: 0 10px 22px -10px rgba(51, 70, 211, .8); }
   .call .who b { white-space: normal; }
   .plain td + td, .plain th + th { padding-left: .5rem; }
   .plain td:first-child { overflow-wrap: anywhere; }
+  .st-key-card_patient_search [data-testid="stDataFrame"] { min-width: 0; }
 }
 </style>
 """
@@ -181,14 +178,13 @@ def header(title: str, question: str) -> None:
         st.date_input("Дата анализа", value=as_of(), key="as_of_input", format="DD.MM.YYYY",
                       on_change=lambda: st.session_state.update(as_of=st.session_state.as_of_input))
         st.caption("Архив заканчивается 30.09.2026. Дата позже покажет, кому пора напомнить о визите.")
-    st.html('<hr class="page-rule">')
 
 
 def money(value, short: bool = False) -> str:
     value = float(value or 0)
     if short and abs(value) >= 1_000_000:
         return f"{value / 1_000_000:.1f} млн ₽".replace(".", ",")
-    return f"{value:,.0f} ₽".replace(",", " ")
+    return f"{value:,.0f}".replace(",", " ") + " ₽"
 
 
 def number(value) -> str:
@@ -204,21 +200,23 @@ def plural(n: int, one: str, few: str, many: str) -> str:
     return many
 
 
-def facts(items: list[tuple[str, str, str | None]]) -> None:
-    """A row of key numbers: (value, label, optional icon name from static/icon-<name>.png)."""
-    cells = "".join(
-        f"<div><b>{value}</b><span>{label}</span>"
-        + (f'<img src="/app/static/icon-{icon}.png" alt="">' if icon and (STATIC / f"icon-{icon}.png").exists() else "")
-        + "</div>"
-        for value, label, icon in items
-    )
-    st.html(f'<div class="facts">{cells}</div>')
+def facts(items: list[tuple[str, str, str | None]], *, colors: list[str] | None = None) -> None:
+    """Карточки показателей: значение, подпись и необязательная PNG-иконка."""
+    cells = []
+    for index, (value, label, icon) in enumerate(items):
+        style = f' style="color:{colors[index]}"' if colors else ""
+        image = (f'<img src="/app/static/icon-{icon}.png" alt="" width="48" height="48">'
+                 if icon and (STATIC / f"icon-{icon}.png").exists() else "")
+        cells.append(f"<div><b{style}>{escape(value)}</b><span>{escape(label)}</span>{image}</div>")
+    st.html(f'<div class="facts">{"".join(cells)}</div>')
 
 
-def mascot(pose: str, text: str, size: int = 132) -> None:
-    """Molar Molyarovich, the clinic's assistant: a short hint next to the task it is about."""
-    st.html(f"""<div class="mascot"><img src="/app/static/mascot-{pose}.png" alt="" width="{size}">
-        <div class="bubble"><b>Моляр Молярович</b>{text}</div></div>""")
+def mascot_status(pose: str, title: str, detail: str = "") -> None:
+    """Подтверждение действия или пустое состояние с коротким следующим шагом."""
+    description = f"<p>{escape(detail)}</p>" if detail else ""
+    st.html(f"""<div class="mascot" role="status">
+        <img src="/app/static/mascot-{pose}.png" alt="" width="76">
+        <div><strong>{escape(title)}</strong>{description}</div></div>""")
 
 
 def chip(text: str, color: str, solid: bool = False) -> str:
@@ -292,6 +290,7 @@ def open_patient(patient_id: int) -> None:
 SCENE_CSS = """
 .scene { position: relative; width: 100%; border-radius: 14px; overflow: hidden; font-family: Onest, sans-serif; }
 .scene canvas { display: block; touch-action: none; }
+@media (max-width: 640px) { .scene { max-height: 340px; } }
 .labels span { position: absolute; transform: translate(-50%, -50%); color: #C9CED4; font-size: 12px;
   white-space: nowrap; pointer-events: none; letter-spacing: .01em; }
 .tip { position: absolute; pointer-events: none; opacity: 0; transition: opacity .15s ease-out;
@@ -344,23 +343,28 @@ tr { animation: rise .45s cubic-bezier(.16,1,.3,1) backwards; }
 """
 
 COMPANION_CSS = """
-.companion { position: fixed; right: 28px; bottom: 18px; z-index: 50; display: flex; align-items: flex-end;
-  gap: .6rem; font-family: Onest, sans-serif; pointer-events: none; }
-.companion img { width: 116px; cursor: pointer; pointer-events: auto; perspective: 600px;
-  filter: drop-shadow(0 14px 16px rgba(20, 30, 80, .25)); transition: filter .2s; }
-.companion img:hover { filter: drop-shadow(0 18px 20px rgba(20, 30, 80, .32)); }
-.bubble { background: #FFFFFF; color: #141A2E; border-radius: 20px 20px 6px 20px; padding: .75rem 1rem;
-  max-width: 30ch; font-size: .93rem; line-height: 1.45; margin-bottom: 4.2rem; pointer-events: auto;
-  box-shadow: 0 1px 2px rgba(20,30,60,.06), 0 18px 36px -16px rgba(30,50,130,.45);
-  opacity: 0; transform: translateY(6px) scale(.97); transform-origin: bottom right;
-  transition: opacity .25s ease-out, transform .25s ease-out; }
-.bubble b { display: block; font-size: .74rem; color: #3346D3; font-weight: 650; margin-bottom: .1rem; }
-.open .bubble { opacity: 1; transform: none; }
-.hop img { animation: hop .5s cubic-bezier(.3,1.6,.5,1); }
-@keyframes hop { 0% { translate: 0 0; scale: 1 1; } 30% { translate: 0 -18px; scale: .96 1.05; }
-  70% { translate: 0 0; scale: 1.05 .95; } 100% { translate: 0 0; scale: 1 1; } }
-@media (max-width: 900px) { .companion img { width: 76px; } .bubble { display: none; } }
-@media (prefers-reduced-motion: reduce) { .hop img { animation: none; } }
+.companion { position: fixed; right: 18px; bottom: 14px; z-index: 50;
+  font-family: Onest, sans-serif; }
+.trigger { display: block; margin-left: auto; padding: 0; border: 0; background: transparent;
+  cursor: pointer; border-radius: 14px; }
+.trigger:focus-visible { outline: 2px solid #3346D3; outline-offset: 3px; }
+.trigger img { display: block; width: 90px;
+  filter: drop-shadow(0 8px 10px rgba(20,30,80,.23)); }
+.bubble { position: absolute; bottom: calc(100% + 8px); right: 0;
+  width: min(240px, calc(100vw - 36px)); background: #FFFFFF; color: #141A2E;
+  border-radius: 16px; padding: .7rem .9rem; font-size: .88rem; line-height: 1.45;
+  box-shadow: 0 2px 5px rgba(20,30,60,.08), 0 14px 34px -12px rgba(30,50,130,.38);
+  opacity: 0; transform: translateY(5px); visibility: hidden; pointer-events: none;
+  transition: opacity .18s ease-out, transform .18s ease-out, visibility .18s; }
+.bubble b { display: block; font-size: .74rem; color: #3346D3; margin-bottom: .15rem; }
+.open .bubble { opacity: 1; transform: none; visibility: visible; }
+@media (max-width: 1200px) { .trigger img { width: 66px; } }
+@media (max-width: 640px) {
+  .companion { right: 10px; bottom: 10px; }
+  .trigger { background: #fff; box-shadow: 0 5px 18px #26347B36; padding: 3px; }
+  .trigger img { width: 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .bubble { transition: none; } }
 """
 
 

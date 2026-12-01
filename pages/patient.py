@@ -5,28 +5,32 @@ import streamlit as st
 from src import ui
 
 day = ui.as_of()
-ui.header("Пациент", "Вся история пациента на одном экране и что ему предложить.")
+ui.header("Пациент", "История лечения и повод для контакта.")
+ui.anchor("patient-search")
+ui.companion([
+    {"anchor": "patient-search", "pose": "wave", "text": "Введите часть фамилии или имени и выберите пациента в таблице."},
+    {"anchor": "patient-offer", "pose": "phone", "text": "Перед звонком прочитайте повод и проверьте его по карте пациента."},
+    {"anchor": "patient-visits", "pose": "clipboard", "text": "Сверьте дату, услуги и сумму в списке визитов."},
+])
 
 query = st.text_input("Найти пациента", placeholder="Фамилия или имя, например: Фамилия 149",
                       label_visibility="collapsed")
 if query or "patient_id" not in st.session_state:
     found = ui.find_patients(query)
     if found.empty:
-        st.info("Никого не нашли. Проверьте написание: поиск идёт по части фамилии или имени.")
+        ui.mascot_status("think", "Пациенты не найдены.", "Проверьте написание или введите часть имени.")
         st.stop()
-    if not query:
-        ui.mascot("think", "Найдите пациента по фамилии или откройте его из списка звонков и облака на странице "
-                           "«Клиника». Пока показываю тех, кто потратил больше всех.")
     found = found.assign(total=found["total"].map(ui.money))
-    event = st.dataframe(
-        found, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
-        column_order=["full_name", "visits", "last_visit", "total"],
-        column_config={
-            "full_name": "Пациент", "visits": st.column_config.NumberColumn("Визитов", width="small"),
-            "last_visit": st.column_config.DateColumn("Последний визит", format="DD.MM.YYYY"),
-            "total": "Потратил",
-        },
-    )
+    with st.container(key="card_patient_search"):
+        event = st.dataframe(
+            found, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
+            column_order=["full_name", "visits", "last_visit", "total"],
+            column_config={
+                "full_name": "Пациент", "visits": st.column_config.NumberColumn("Визитов", width="small"),
+                "last_visit": st.column_config.DateColumn("Последний визит", format="DD.MM.YYYY"),
+                "total": "Потратил",
+            },
+        )
     if not event.selection.rows:
         st.stop()
     st.session_state["patient_id"] = int(found.iloc[event.selection.rows[0]]["patient_id"])
@@ -54,34 +58,33 @@ st.html(f'<h2 style="margin:.4rem 0 .5rem">{card["full_name"]}</h2><div style="d
         f'{"".join(chips)}</div>')
 
 if visits.empty:
-    st.info("До выбранной даты анализа визитов не было.")
+    ui.mascot_status("think", "До выбранной даты визитов не было.")
     st.stop()
 recency = (day - visits["visit_date"].max()).days
-st.html(f"""<div class="facts">
-    <div><b>{ui.money(visits["visit_total"].sum())}</b><span>потратил за всё время</span></div>
-    <div><b>{len(visits)}</b><span>{ui.plural(len(visits), "визит", "визита", "визитов")}</span></div>
-    <div><b>{visits["visit_date"].min():%d.%m.%Y}</b><span>первый визит в архиве</span></div>
-    <div><b>{visits["visit_date"].max():%d.%m.%Y}</b><span>последний визит, {recency} дн. назад</span></div>
-</div>""")
+ui.facts([
+    (ui.money(visits["visit_total"].sum()), "потратил за всё время", None),
+    (ui.number(len(visits)), ui.plural(len(visits), "визит", "визита", "визитов"), None),
+    (f"{visits['visit_date'].min():%d.%m.%Y}", "первый визит в архиве", None),
+    (f"{visits['visit_date'].max():%d.%m.%Y}", f"последний визит, {recency} дн. назад", None),
+])
 
+ui.anchor("patient-offer")
 left, right = st.columns([1, 1.25], gap="large")
-with left:
+with left, st.container(key="card_patient_offer"):
     st.subheader("Что предложить")
     if pd.isna(offer["rule"]):
-        st.html('<p class="note">Повода для контакта нет: пациент был недавно, и лечение не выглядит прерванным.</p>')
+        st.html('<p class="note">Повода для контакта пока нет.</p>')
     else:
-        review = ('<p class="note"><b>Перед звонком</b> администратор сверяет повод с картой: в архиве нет плана '
-                  'лечения, поэтому незавершённость нужно подтвердить.</p>') if offer["requires_review"] else ""
+        review = ('<p class="note"><b>Перед звонком:</b> подтвердите незавершённый этап по карте.</p>') if offer["requires_review"] else ""
         expected = (f'<p class="note">Ожидаемая сумма: <b>{ui.money(offer["expected_payment"])}</b></p>'
                     if offer["expected_payment"] else "")
         st.html(f"""
             <p style="font-size:1.15rem;font-weight:600;margin:0 0 .3rem">{offer["offer"]}</p>
             <p class="note" style="margin:0 0 1rem"><b>Почему:</b> {offer["reason"]}</p>
             <div class="message">{offer["message"]}</div>
-            <p class="note" style="margin-top:.6rem">Тон: {ui.TONE_LABELS[offer["tone"]].lower()}.
-            Он выбран по истории лечения: возраст и семья в данных не указаны.</p>{expected}{review}""")
+            <p class="note" style="margin-top:.6rem">Тон: {ui.TONE_LABELS[offer["tone"]].lower()}.</p>{expected}{review}""")
 
-with right:
+with right, st.container(key="card_patient_timeline"):
     st.subheader("История лечения")
     timeline = lines.groupby(["visit_id", "visit_date", "category"], as_index=False).agg(
         amount=("amount", lambda v: float(pd.to_numeric(v).fillna(0).sum())),
@@ -98,18 +101,18 @@ with right:
     )
     st.altair_chart(chart.properties(height=max(140, 38 * timeline["category"].nunique())), width="stretch")
 
-st.subheader("Визиты")
-table = lines.groupby(["visit_id", "visit_date"], as_index=False, sort=False).agg(
-    services=("service", lambda v: "; ".join(dict.fromkeys(v))),
-    doctors=("doctor", lambda v: ", ".join(dict.fromkeys(d for d in v if d))),
-    total=("visit_total", "first"),
-)
-rows = "".join(
-    f"<tr><td>{row.visit_date:%d.%m.%Y}</td><td>{row.services}</td><td>{row.doctors}</td><td>{ui.money(row.total)}</td></tr>"
-    for row in table.itertuples()
-)
-st.html(f"""<table class="plain visits"><thead><tr><th>Дата</th><th>Услуги</th><th>Врач</th><th>Сумма</th></tr></thead>
-    <tbody>{rows}</tbody></table><style>.visits td:nth-child(2) {{ text-align: left; white-space: normal; }}
-    .visits th:nth-child(2) {{ text-align: left; }}</style>""")
-st.html('<p class="note">Врачи показаны номерами, комментарии администраторов не выводятся: '
-        'из них берутся только признаки незавершённого лечения.</p>')
+ui.anchor("patient-visits")
+with st.container(key="card_patient_visits"):
+    st.subheader("Визиты")
+    table = lines.groupby(["visit_id", "visit_date"], as_index=False, sort=False).agg(
+        services=("service", lambda v: "; ".join(dict.fromkeys(v))),
+        doctors=("doctor", lambda v: ", ".join(dict.fromkeys(d for d in v if d))),
+        total=("visit_total", "first"),
+    )
+    rows = "".join(
+        f"<tr><td>{row.visit_date:%d.%m.%Y}</td><td>{row.services}</td><td>{row.doctors}</td><td>{ui.money(row.total)}</td></tr>"
+        for row in table.itertuples()
+    )
+    st.html(f"""<div class="table-scroll"><table class="plain visits"><thead><tr><th>Дата</th><th>Услуги</th><th>Врач</th><th>Сумма</th></tr></thead>
+        <tbody>{rows}</tbody></table></div>""")
+    st.html('<p class="note">Имена врачей и комментарии скрыты.</p>')

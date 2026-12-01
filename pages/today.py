@@ -5,6 +5,7 @@ from src import ui
 day = ui.as_of()
 ui.header("Сегодня", "Сколько денег ждут и кому звонить первым.")
 
+ui.anchor("top")
 offers = ui.offers(day)
 open_work = offers[offers["rule"].isin(["unfinished", "stage_review"])]
 
@@ -33,7 +34,7 @@ st.subheader("Кому позвонить сегодня")
 calls = (offers.assign(open_work=offers["priority"] >= 90)
          .sort_values(["open_work", "expected_payment", "priority"], ascending=False).head(20))
 ui.companion([
-    {"anchor": "top", "pose": "wave", "text": "Это деньги, которые клиника уже почти заработала: пациенты начали лечение и пропали."},
+    {"anchor": "top", "pose": "wave", "text": "Здесь оценка суммы за этапы лечения, которые ещё предстоит завершить."},
     {"anchor": "calls", "pose": "phone", "text": "Звоните сверху вниз. Я ничего не отправляю сам, а результат звонка отметьте справа."},
     {"anchor": "export", "pose": "clipboard", "text": "Список можно скачать: в файле нет ФИО, только номер пациента и текст."},
 ])
@@ -45,6 +46,9 @@ with card:
 
     results = st.session_state.setdefault("call_results", {})
     OUTCOMES = ["Не звонили", "Записался", "Перезвонить", "Отказ"]
+
+    if calls.empty:
+        ui.mascot_status("wave", "Звонков на эту дату нет.", "Проверьте дату анализа.")
 
     for rank, row in enumerate(calls.itertuples(index=False), start=1):
         text, outcome, action = st.columns([7, 1.7, 1.1], vertical_alignment="center")
