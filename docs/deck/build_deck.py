@@ -400,7 +400,6 @@ def s06_rfm(prs):
              notes=f"""
 Каждая точка соответствует пациенту. Оси показывают дни с последнего визита, число визитов и сумму расходов. Для числа визитов и суммы используются логарифмические шкалы.
 Красное облако справа: самая большая группа, с неё начинается кампания возврата. Это скриншот живого экрана «Клиника»: сцена на three.js вращается, фильтр по сумме, клик по точке открывает карточку пациента.
-Ссылка на слайде открывает интерактивный график в разделе «Клиника».
 
 Вопросы жюри:
 - Почему логарифм? Суммы от тысячи до миллиона рублей, в линейной шкале все точки в углу.
@@ -433,11 +432,6 @@ def s06_rfm(prs):
         textbox(s, legend_x + legend_width - 0.99, y, 0.71, 0.35, str(count),
                 size=BODY, bold=True, color=ink, align=PP_ALIGN.RIGHT)
         textbox(s, label_x, y + 0.35, legend_width - 0.9, 0.32, description, size=14, color=secondary)
-
-    connector(s, legend_x + 0.26, top + 4.38, legend_x + legend_width - 0.26, top + 4.38, color="D0DAEE")
-    link = textbox(s, legend_x + 0.26, top + 4.61, legend_width - 0.52, 0.45,
-                   "Открыть 3D-график на сайте", size=17, bold=True, color=COBALT)
-    link.text_frame.paragraphs[0].runs[0].hyperlink.address = f"{DEMO_URL.rstrip('/')}/clinic"
 
 
 def s07_tone(prs):
