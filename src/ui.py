@@ -173,7 +173,7 @@ def trend(monthly: pd.DataFrame, column: str) -> dict:
 # Small HTML pieces
 
 def _spark(values: list[float], color: str = "#3346D3") -> str:
-    """A tiny SVG line as a CSS background: st.html strips inline <svg> and data-URI images."""
+    """A tiny SVG line drawn as a CSS background image."""
     if len(values) < 2:
         return ""
     low, high = min(values), max(values)
