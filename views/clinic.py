@@ -251,7 +251,7 @@ with st.container(key="card_clinic_calendar"):
         start_monday = days.min() - pd.Timedelta(days=days.min().weekday())
         daily = daily.assign(
             week_start=start_monday + pd.to_timedelta((days - start_monday).dt.days // 7 * 7, unit="D"),
-            weekday=days.dt.weekday, date=days, revenue=daily["revenue"].astype(float),
+            weekday=days.dt.day_of_week, date=days, revenue=daily["revenue"].astype(float),
         )
         daily["week_end"] = daily["week_start"] + pd.Timedelta(days=7)
         weekdays = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]

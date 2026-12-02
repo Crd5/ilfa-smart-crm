@@ -209,6 +209,13 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
   .calls-head, .call { grid-template-columns: 1.4rem minmax(0, 1fr) auto; row-gap: .3rem; }
   .call .why { grid-column: 2 / -1; grid-row: 2; }
   .calls-head .why { display: none; }
+  /* Narrow screens: the result select and the card button stay side by side under the patient. */
+  [class*="st-key-callrow_"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
+  [class*="st-key-callrow_"] [data-testid="stColumn"]:first-child { flex: 1 1 100% !important; }
+  [class*="st-key-callrow_"] [data-testid="stColumn"]:not(:first-child) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
+  .st-key-calls_header { display: none; }
+  [class*="st-key-card_patient_dialog"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
+  [class*="st-key-card_patient_dialog"] [data-testid="stColumn"] { flex: 1 1 100% !important; width: 100% !important; }
 }
 /* 390 */
 @media (max-width: 640px) {
@@ -217,11 +224,6 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
   [class*="st-key-card_"] { padding: 1rem; }
   .kpi { padding: .8rem .9rem; }
   .kpi b { font-size: 1.2rem; }
-  .st-key-calls_header { display: none; }
-  /* The result select and the card button stay side by side under the patient. */
-  [class*="st-key-callrow_"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
-  [class*="st-key-callrow_"] [data-testid="stColumn"]:first-child { flex: 1 1 100% !important; }
-  [class*="st-key-callrow_"] [data-testid="stColumn"]:not(:first-child) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; }
   .message-row { grid-template-columns: 1fr; gap: .3rem; }
   .plain td + td, .plain th + th { padding-left: .5rem; }
   .plain td:first-child { overflow-wrap: anywhere; }
