@@ -124,7 +124,6 @@ def prepare_assets():
         qr = qrcode.QRCode(border=2, box_size=12, error_correction=qrcode.constants.ERROR_CORRECT_M)
         qr.add_data(url)
         qr.make_image(fill_color="#0D132E", back_color="white").save(BUILD / f"{name}.png")
-    meme(BUILD / "meme.png")
     shot = Image.open(ASSETS / "screens" / "rfm3d-site.png").convert("RGBA")
     corners = Image.new("L", shot.size, 0)  # the screenshot has white rounded corners
     ImageDraw.Draw(corners).rounded_rectangle([3, 3, shot.width - 4, shot.height - 4], radius=40, fill=255)
@@ -136,21 +135,6 @@ def prepare_assets():
         found = sorted((ASSETS / "team").glob(f"{key}.*"))
         if found:
             round_photo(found[0], BUILD / f"team-{key}.png", face)
-
-
-def meme(path):
-    """The Drake template with our own captions: rejected on top, approved below."""
-    from PIL import ImageFont
-    im = Image.open(ASSETS / "fun" / "drake-template.jpg").convert("RGB")
-    draw = ImageDraw.Draw(im)
-    font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 64)
-    for top, lines in [(0, ["Открывать", "8 652 XLS", "по одному"]), (600, ["Список", "звонков", "с поводом", "и суммой"])]:
-        height = len(lines) * 78
-        y = top + (600 - height) / 2
-        for line in lines:
-            draw.text((900, y), line, font=font, fill="#141A2E", anchor="ma")
-            y += 78
-    im.save(path, quality=92)
 
 
 def mascot(name):
@@ -525,10 +509,13 @@ QR слева ведёт на живое демо, можно открыть с 
 def s10_custdev(prs):
     c = CUSTDEV["summary"]
     professional_rating = f"{c['professional_rating']:.1f}".replace(".", ",")
+    sus_benchmark = 68
+    sus_difference = c["sus_score"] - sus_benchmark
     quotes = CUSTDEV["quotes"]
     s = base(prs, None, notes=f"""
 Живое демо оценили {c['responses']} участников. В форме было 5 заданий, опросник SUS и оценка профессиональности.
-В среднем {c['tasks_avg_clean_pct']} % заданий выполнили без затруднений. SUS {c['sus_score']} из 100 при среднем значении 68. Профессиональность {professional_rating} из 10.
+В среднем {c['tasks_avg_clean_pct']} % заданий выполнили без затруднений. SUS {c['sus_score']} из 100. Профессиональность {professional_rating} из 10.
+Средний балл SUS {sus_benchmark} получен в выборке из примерно 500 исследований удобства. Источник: Джефф Сауро, MeasuringU, https://measuringu.com/sus/
 В первых 8 анкетах троим было непонятно, сохраняется ли статус звонка. Ещё отмечали перегруженность мобильного экрана.
 
 Вопросы жюри:
@@ -539,7 +526,7 @@ def s10_custdev(prs):
     textbox(s, X0, 2.25, 9.0, 0.5, f"{c['responses']} человек прошли 5 заданий в живом демо", size=24, color=MUTED)
     figs = [(str(c["responses"]), "ответов в форме"),
             (f"{c['tasks_avg_clean_pct']} %", "заданий без затруднений"),
-            (str(c["sus_score"]), "SUS из 100, норма 68"),
+            (str(c["sus_score"]), ["SUS из 100", f"{sus_difference:+d} к среднему ({sus_benchmark})"]),
             (professional_rating, "профессиональность из 10")]
     for i, (v, lab) in enumerate(figs):
         figure(s, X0 + i * 2.45, 3.25, 2.45, v, lab)
@@ -582,7 +569,7 @@ def s12_thanks(prs):
 Спасибо! Готовы к вопросам. Слайд висит, пока отвечаем.
 Короткие ответы на частые вопросы есть в заметках к каждому слайду.
 """)
-    picture(s, BUILD / "meme.png", X0, 1.25, fit=(5.6, 5.6), align="left", valign="top")
+    picture(s, ASSETS / "fun" / "approval-kitten.png", X0, 1.25, fit=(5.6, 5.6), align="left")
     textbox(s, 7.0, 2.3, 5.6, 2.0, ["Спасибо", "за внимание!"], size=FIGURE, bold=True, spacing=1.0)
     textbox(s, 7.0, 4.15, 5.0, 0.5, "Ждём ваши вопросы", size=24, color=MUTED)
     picture(s, BUILD / "cat.png", 10.3, 4.6, fit=(2.4, 2.5), align="right", valign="bottom")
