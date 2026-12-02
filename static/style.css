@@ -100,6 +100,7 @@ p, li { text-wrap: pretty; }
   align-items: center; }
 .calls-head { color: var(--ink-3); font-size: .78rem; padding: 0 0 .45rem; }
 .calls-head .sum, .call .sum { text-align: right; }
+.calls-head.solo { display: block; }
 [class*="st-key-callrow_"] { border-top: 1px solid var(--line-soft); padding: .45rem 0; gap: .75rem; align-items: center; }
 [class*="st-key-callrow_"]:hover { background: linear-gradient(90deg, transparent, #F7F8FC 4%, #F7F8FC 96%, transparent); }
 [class*="st-key-callrow_"].saved .call .n::before { content: none; }
@@ -177,7 +178,12 @@ p, li { text-wrap: pretty; }
 [data-testid="stFileUploaderDropzoneInstructions"] div > small { font-size: 0 !important; }
 [data-testid="stFileUploaderDropzoneInstructions"] div > small::after { content: "до 200 МБ на файл, формат .xls"; font-size: .8rem; }
 [data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"] { font-size: 0 !important; }
+[data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"] > div { display: none; }
 [data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"]::after { content: "Выбрать файлы"; font-size: .9rem; }
+
+/* Pills wrap instead of scrolling sideways. */
+[data-testid="stButtonGroup"] > div { flex-wrap: wrap; overflow-x: visible; row-gap: .4rem; }
+.visits td:first-child { white-space: nowrap; }
 
 button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
 
@@ -202,7 +208,7 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
   [class*="st-key-card_"] { padding: 1rem; }
   .kpi { padding: .8rem .9rem; }
   .kpi b { font-size: 1.2rem; }
-  .calls-head { display: none; }
+  .st-key-calls_header { display: none; }
   /* The result select and the card button stay side by side under the patient. */
   [class*="st-key-callrow_"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
   [class*="st-key-callrow_"] [data-testid="stColumn"]:first-child { flex: 1 1 100% !important; }
@@ -210,6 +216,8 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
   .message-row { grid-template-columns: 1fr; gap: .3rem; }
   .plain td + td, .plain th + th { padding-left: .5rem; }
   .plain td:first-child { overflow-wrap: anywhere; }
+  .visits td:nth-child(3), .visits th:nth-child(3) { display: none; }
+  .visits td:first-child { overflow-wrap: normal; }
   .pairs { gap: 1.2rem; }
 }
 

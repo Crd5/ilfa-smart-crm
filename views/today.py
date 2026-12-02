@@ -87,9 +87,9 @@ with st.container(key="card_calls"):
     if calls.empty:
         ui.mascot_status("wave", "Звонков на эту дату нет.", "Проверьте дату анализа в меню слева.")
     else:
-        head, outcome_head, _ = st.columns(COLUMNS, vertical_alignment="bottom")
+        head, outcome_head, _ = st.container(key="calls_header").columns(COLUMNS, vertical_alignment="bottom")
         head.html('<div class="calls-head"><div></div><div>Пациент</div><div class="why">Повод</div><div class="sum">Сумма</div></div>')
-        outcome_head.html('<div class="calls-head" style="display:block">Результат звонка</div>')
+        outcome_head.html('<div class="calls-head solo">Результат звонка</div>')
     with st.container(key="calls_list"):
         for rank, row in enumerate(calls.itertuples(index=False), start=1):
             last = latest.loc[row.patient_id] if row.patient_id in latest.index else None
