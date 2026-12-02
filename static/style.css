@@ -17,6 +17,9 @@ input, textarea { caret-color: var(--cobalt); }
 a { text-underline-offset: .18em; }
 .num, .kpi b, .call, .plain td, [data-testid="stSliderThumbValue"], [data-testid="stNumberInputField"] {
   font-feature-settings: "tnum" 1; }
+/* Slider value box is 12 px wide on a phone, so "120" broke into a column of digits */
+[data-testid="stSliderThumbValue"] { width: max-content; }
+[data-testid="stSliderThumbValue"] p { white-space: nowrap; }
 
 /* Shell */
 .stApp { background: var(--ground); }
