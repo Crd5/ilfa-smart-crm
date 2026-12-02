@@ -30,7 +30,7 @@ async function start(host, state) {
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setClearColor("#15181C");
+  renderer.setClearColor("#F6F8FC");
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
@@ -38,10 +38,10 @@ async function start(host, state) {
   scene.add(world);
 
   // A unit cube from -1 to 1: floor grid and three axes.
-  const grid = new THREE.GridHelper(2, 8, "#3A4048", "#262B31");
+  const grid = new THREE.GridHelper(2, 8, "#C3CBDD", "#DFE4EE");
   grid.position.y = -1;
   world.add(grid);
-  const axisMaterial = new THREE.LineBasicMaterial({ color: "#5E646B" });
+  const axisMaterial = new THREE.LineBasicMaterial({ color: "#8A93A8" });
   const axes = [[[-1, -1, 1], [1, -1, 1]], [[-1, -1, 1], [-1, 1, 1]], [[-1, -1, 1], [-1, -1, -1]]];
   for (const [a, b] of axes) {
     world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]), axisMaterial));
@@ -58,7 +58,7 @@ async function start(host, state) {
   g.arc(32, 32, 32, 0, Math.PI * 2);
   g.fill();
   const material = new THREE.PointsMaterial({
-    size: 0.055, vertexColors: true, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false,
+    size: 0.065, vertexColors: true, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false,
   });
   const geometry = new THREE.BufferGeometry();
   const points = new THREE.Points(geometry, material);
@@ -83,7 +83,7 @@ async function start(host, state) {
       geometry.userData.count = rows.length;
     }
     target = new Float32Array(rows.length * 3);
-    const dim = new THREE.Color("#2B3036");
+    const dim = new THREE.Color("#D3D9E5");
     rows.forEach((p, i) => {
       const color = !highlight || highlight === p.seg ? new THREE.Color(colors[p.seg]) : dim;
       target.set([color.r, color.g, color.b], i * 3);

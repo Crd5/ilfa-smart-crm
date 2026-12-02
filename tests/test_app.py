@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from streamlit.testing.v1 import AppTest
 
-PAGES = ["pages/today.py", "pages/clinic.py", "pages/patient.py", "pages/campaign.py", "pages/import_report.py"]
+PAGES = ["views/today.py", "views/clinic.py", "views/patient.py", "views/campaign.py", "views/import_report.py"]
 
 
 class AppSmokeTest(unittest.TestCase):

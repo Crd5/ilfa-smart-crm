@@ -14,12 +14,6 @@ def scale(values: pd.Series) -> np.ndarray:
 
 day = ui.as_of()
 ui.header("Клиника", "Выручка, направления и сегменты пациентов.")
-ui.companion([
-    {"anchor": "clinic-kpi", "pose": "wave", "text": "Сравните выручку и визиты за доступный период."},
-    {"anchor": "clinic-services", "pose": "clipboard", "text": "Посмотрите, какие направления и услуги приносят больше выручки."},
-    {"anchor": "clinic-rfm", "pose": "think", "text": "Правее: дольше без визита. Выше: больше потратил. Вглубь: чаще ходит.",
-     "hover": ".st-key-card_clinic_rfm [class*='st-key-rfm']"},
-])
 
 period = ui.archive_range()
 if period is None or day < period[0]:
@@ -69,6 +63,18 @@ by_category["share"] = by_category["amount"] / by_category["amount"].sum()
 by_category["label"] = by_category.apply(
     lambda r: f"{r.amount / 1_000_000:.1f} млн ₽ · {r.share:.0%}".replace(".", ","), axis=1)
 
+ui.companion([
+    {"anchor": "clinic-kpi", "pose": "wave", "text": "Сравните выручку и визиты за доступный период."},
+    {"anchor": "clinic-services", "pose": "clipboard", "text": "Посмотрите, какие направления и услуги приносят больше выручки."},
+    {"anchor": "clinic-rfm", "pose": "think", "text": "Правее: дольше без визита. Выше: больше потратил. Вглубь: чаще ходит.",
+     "hover": ".st-key-card_clinic_rfm [class*='st-key-rfm']"},
+], faq=[
+    ("Что приносит больше всего?", f"{by_category.iloc[0]['category']}: {by_category.iloc[0]['share']:.0%} выручки за период."),
+    ("Какой месяц лучший?", f"По выручке {monthly.loc[monthly['revenue'].idxmax(), 'label']}. Наведите на столбец, чтобы увидеть сумму."),
+    ("Как читать облако?", "Каждая точка: пациент. Правее: дольше не был. Выше: больше потратил. Вглубь: чаще ходит. Нажмите на точку."),
+    ("Кто такие «давно не были»?", "Пациенты без визита полгода и дольше. Им предлагаем вернуться на осмотр."),
+])
+
 ui.anchor("clinic-services")
 left, right = st.columns([1, 1.1], gap="large")
 with left, st.container(key="card_clinic_categories"):
@@ -76,11 +82,11 @@ with left, st.container(key="card_clinic_categories"):
     base = alt.Chart(by_category).encode(
         y=alt.Y("category:N", sort=by_category["category"].tolist(), title=None,
                 axis=alt.Axis(labelLimit=118, ticks=False, domain=False)),
-        x=alt.X("amount:Q", title=None, axis=None, scale=alt.Scale(domain=[0, by_category["amount"].max() * 1.85])),
+        x=alt.X("amount:Q", title=None, axis=None, scale=alt.Scale(domain=[0, by_category["amount"].max() * 2.3])),
     )
     chart = base.mark_bar(color="#3346D3", cornerRadiusEnd=3, height=16) + base.mark_text(
         align="left", dx=6, color="#33383E", fontSize=12).encode(text="label:N")
-    st.altair_chart(chart.properties(height=34 * len(by_category)), width="stretch")
+    st.altair_chart(chart.properties(height=40 * len(by_category)), width="stretch")
     top = by_category.iloc[0]
     st.html(f'<p class="note">{top.category} даёт {top.share:.0%} выручки.</p>')
 with right, st.container(key="card_clinic_services"):

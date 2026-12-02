@@ -53,7 +53,7 @@ html, body, [class*="st-"] { font-feature-settings: "tnum" 1; }
 h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; color: #141A2E; }
 h1 { font-weight: 680 !important; }
 p, li { text-wrap: pretty; }
-[data-testid="stHeader"] { background: transparent; }
+[data-testid="stHeader"] { background: #EDF1F7; box-shadow: 0 1px 0 #D9DFEB, 0 8px 18px -14px rgba(30,50,130,.35); }
 
 .page-head h1 { font-size: 2.3rem; line-height: 1.05; margin: 0; padding: 0; }
 .page-head p { margin: .4rem 0 0; color: #5B6478; font-size: 1.02rem; }
@@ -92,6 +92,8 @@ p, li { text-wrap: pretty; }
 .call { display: grid; grid-template-columns: 2rem 1.7fr 2.3fr 7.5rem; gap: 1rem; align-items: baseline;
   padding: .8rem 0; border-bottom: 1px solid #EDF0F6; }
 .call.head { padding: .1rem 0 .5rem; color: #5B6478; font-size: .8rem; }
+.call.head .sum { font-weight: inherit; }
+[data-testid="stSliderThumbValue"], [data-testid="stSliderThumbValue"] p, [data-testid="stSliderTickBar"] p { white-space: nowrap; }
 .call .n { color: #9AA3B5; font-size: .9rem; }
 .call .who b { font-weight: 620; white-space: nowrap; }
 .call .who span, .call .why span { display: block; color: #5B6478; font-size: .84rem; margin-top: .15rem; }
@@ -282,20 +284,22 @@ def import_runs() -> list[ImportRun]:
 
 def open_patient(patient_id: int) -> None:
     st.session_state["patient_id"] = int(patient_id)
-    st.switch_page("pages/patient.py")
+    st.switch_page("views/patient.py")
 
 
 SCENE_CSS = """
 .scene { position: relative; width: 100%; border-radius: 14px; overflow: hidden; font-family: Onest, sans-serif; }
 .scene canvas { display: block; touch-action: none; }
 @media (max-width: 640px) { .scene { max-height: 340px; } }
-.labels span { position: absolute; transform: translate(-50%, -50%); color: #C9CED4; font-size: 12px;
-  white-space: nowrap; pointer-events: none; letter-spacing: .01em; }
+.scene { box-shadow: inset 0 0 0 1px #E1E6F0; }
+.labels span { position: absolute; transform: translate(-50%, -50%); color: #3E4760; font-size: 12px; font-weight: 500;
+  white-space: nowrap; pointer-events: none; background: rgba(255,255,255,.92); padding: 2px 8px; border-radius: 999px;
+  box-shadow: 0 1px 3px rgba(20,30,60,.12); }
 .tip { position: absolute; pointer-events: none; opacity: 0; transition: opacity .15s ease-out;
   background: #FFFFFF; color: #141A2E; border-radius: 10px; padding: 8px 11px; font-size: 12.5px;
-  line-height: 1.45; box-shadow: 0 8px 22px -8px rgba(0,0,0,.5); max-width: 260px; }
+  line-height: 1.45; box-shadow: 0 2px 6px rgba(20,30,60,.1), 0 12px 28px -10px rgba(30,50,130,.35); max-width: 260px; }
 .tip b { display: block; font-size: 13.5px; font-weight: 600; }
-.fallback { color: #C9CED4; padding: 2rem; }
+.fallback { color: #5B6478; padding: 2rem; }
 """
 
 
@@ -356,8 +360,22 @@ COMPANION_CSS = """
   transition: opacity .18s ease-out, transform .18s ease-out, visibility .18s; }
 .bubble b { display: block; font-size: .74rem; color: #3346D3; margin-bottom: .15rem; }
 .open .bubble { opacity: 1; transform: none; visibility: visible; }
-@media (max-width: 1200px) { .trigger img { width: 66px; } }
-@media (max-width: 640px) {
+.chat .bubble { pointer-events: auto; }
+.chips { display: none; flex-wrap: wrap; gap: .3rem; margin-top: .55rem; }
+.chat .chips { display: flex; }
+.chips button { font: inherit; font-size: .78rem; border: 1px solid #D9DFEB; background: #F4F6FB;
+  color: #141A2E; border-radius: 999px; padding: .22rem .6rem; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s; }
+.chips button:hover { border-color: #3346D3; }
+.chips button.on { background: #3346D3; border-color: #3346D3; color: #fff; }
+.chips button:focus-visible { outline: 2px solid #3346D3; outline-offset: 2px; }
+.trigger img { transition: scale .18s ease-out; }
+.trigger:hover img { scale: 1.06; }
+@media (min-width: 1360px) and (hover: hover) {
+  .companion { top: 0; bottom: auto; will-change: transform; }
+  .bubble { bottom: auto; top: 4px; right: calc(100% + 10px); width: 260px; }
+}
+@media (max-width: 1359px), (hover: none) {
   .companion { top: 5px; right: 12px; bottom: auto; z-index: 1000000; }
   .trigger { background: #fff; box-shadow: 0 4px 14px #26347B24; padding: 2px; }
   .trigger img { width: 42px; }
@@ -376,13 +394,14 @@ def hero(total: float, decimals: int, unit: str, caption: str, rows: list, image
                     "rows": rows, "image": image}, key="hero")
 
 
-def companion(steps: list[dict]) -> None:
-    """Steps: {"anchor": name from anchor(), "pose": mascot pose, "text": hint}. The first one is the default."""
+def companion(steps: list[dict], faq: list[tuple[str, str]] | None = None) -> None:
+    """Steps: {"anchor": name from anchor(), "pose": mascot pose, "text": hint}. The first one is the default.
+    faq: preset (question, answer) pairs shown as chips when the mascot is clicked."""
     component = st.components.v2.component(
         "ilfa_companion", html='<div class="companion"></div>', css=COMPANION_CSS,
         js=(STATIC / "companion.js").read_text(encoding="utf-8"),
     )
-    component(data={"steps": steps}, key="companion")
+    component(data={"steps": steps, "faq": faq or []}, key="companion")
 
 
 def anchor(name: str) -> None:

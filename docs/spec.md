@@ -20,7 +20,7 @@
 | `src/personalization.py` | Категории услуг, сигналы незавершённого лечения, тон сообщения, итоговые предложения |
 | `src/economics.py` | ROI кампании и стабильная контрольная группа 20% |
 | `src/patients.py` | Поиск пациента и история визитов |
-| `app.py`, `pages/`, `src/ui.py`, `static/` | Интерфейс, 3D-сцены на three.js (Streamlit Custom Components v2) |
+| `app.py`, `views/`, `src/ui.py`, `static/` | Интерфейс, 3D-сцены на three.js (Streamlit Custom Components v2) |
 
 ## Правила
 - Пациент = фамилия + имя после нормализации (условие кейса).

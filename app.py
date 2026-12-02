@@ -14,10 +14,10 @@ st.logo("static/logo.svg", size="large")
 st.session_state.setdefault("as_of", ARCHIVE_END)
 
 page = st.navigation([
-    st.Page("pages/today.py", title="Сегодня", default=True),
-    st.Page("pages/clinic.py", title="Клиника"),
-    st.Page("pages/patient.py", title="Пациент"),
-    st.Page("pages/campaign.py", title="Кампания"),
-    st.Page("pages/import_report.py", title="Импорт"),
+    st.Page("views/today.py", title="Сегодня", default=True),
+    st.Page("views/clinic.py", title="Клиника"),
+    st.Page("views/patient.py", title="Пациент"),
+    st.Page("views/campaign.py", title="Кампания"),
+    st.Page("views/import_report.py", title="Импорт"),
 ], position="top")
 page.run()
