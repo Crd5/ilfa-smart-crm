@@ -43,8 +43,9 @@ p, li { text-wrap: pretty; }
 [data-testid="stTopNavLink"][aria-current="page"] { background: var(--cobalt-soft); }
 [data-testid="stTopNavLink"][aria-current="page"] span { color: var(--cobalt-ink); font-weight: 600; }
 /* Tabs that do not fit go under «Ещё» (Streamlit writes "N more"). */
-[data-testid="stTopNavSection"] [data-testid="stMarkdownContainer"] p { font-size: 0; }
-[data-testid="stTopNavSection"] [data-testid="stMarkdownContainer"] p::after { content: "Ещё"; font-size: .94rem; }
+[data-testid="stTopNavSection"] [data-testid="stMarkdownContainer"] p { display: flex; font-size: 0; }
+[data-testid="stTopNavSection"] [data-testid="stMarkdownContainer"] p::after {
+  content: "Ещё"; font-size: .875rem; line-height: 1.4; }
 .st-key-topbar { position: fixed; top: 12px; right: 76px; z-index: 1000001; width: auto !important; }
 .st-key-topbar button { min-height: 36px; padding: 0 .75rem; background: var(--panel); }
 .st-key-topbar button p { font-weight: 500; color: var(--ink-2); }

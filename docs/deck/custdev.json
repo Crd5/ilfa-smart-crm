@@ -1,6 +1,13 @@
 {
   "collected": "2026-12-02",
-  "source": "Google Forms, сводка ответов",
+  "source": "Google Forms, детализация первых 8 ответов",
+  "summary": {
+    "source": "Обновлённые итоги от команды",
+    "responses": 35,
+    "tasks_avg_clean_pct": 85,
+    "sus_score": 91,
+    "professional_rating": 8.5
+  },
   "responses": 8,
   "devices": {
     "Телефон": 5,

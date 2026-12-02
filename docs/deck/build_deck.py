@@ -252,7 +252,17 @@ def mascot_right(slide, name, top=2.6, width=2.3):
 
 # ---------- slides ----------
 
-CUSTDEV = json.loads((DECK / "custdev.json").read_text())
+CUSTDEV = json.loads((DECK / "custdev.json").read_text(encoding="utf-8"))
+
+
+def mascot_greeting(slide):
+    x, y, w, h = 8.43, 1.22, 3.68, 0.65
+    bubble = shape(slide, MSO_SHAPE.ROUNDED_RECTANGULAR_CALLOUT, x, y, w, h, fill=PANEL, line=LINE)
+    bubble.adjustments[0] = -0.08  # tail points to the mascot
+    bubble.adjustments[1] = 0.77
+    textbox(slide, x + 0.16, y, w - 0.32, h,
+            [[("Привет, я ", {"color": MUTED}), ("Моляр Молярович!", {"bold": True})]],
+            size=17, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, spacing=1.0)
 
 
 def s01_title(prs):
@@ -270,6 +280,7 @@ def s01_title(prs):
             color=MUTED, spacing=1.15)
     textbox(s, X0, 6.3, 7.0, 0.5, "Артём Басянцан, Иван Мирошкин, Максим Чибисов", size=BODY, color=TEXT)
     picture(s, mascot("hero"), 7.3, 1.1, fit=(5.3, 5.8), align="right", valign="bottom")
+    mascot_greeting(s)
 
 
 def s02_problem(prs):
@@ -512,27 +523,29 @@ QR слева ведёт на живое демо, можно открыть с 
 
 
 def s10_custdev(prs):
-    c = CUSTDEV
+    c = CUSTDEV["summary"]
+    professional_rating = f"{c['professional_rating']:.1f}".replace(".", ",")
+    quotes = CUSTDEV["quotes"]
     s = base(prs, None, notes=f"""
-Проверили живое демо на {c['responses']} людях через Google Forms: 5 заданий, опросник SUS и оценка профессиональности.
-В среднем {c['tasks_avg_clean_pct']:.0f} % заданий выполнены без затруднений, ни одно не провалено. Сумму на главном и 3D-карту нашли все. SUS {c['sus']['mean']:.1f} из 100: выше среднего по индустрии (68). Профессиональность {c['professional_1_10']['mean']:.1f} из 10.
-Главная претензия: непонятно, сохраняется ли статус звонка («Перезвонить», «Записался»), 3 из 8. И «слишком много блоков на телефоне». Это пошло в правки.
+Живое демо оценили {c['responses']} участников. В форме было 5 заданий, опросник SUS и оценка профессиональности.
+В среднем {c['tasks_avg_clean_pct']} % заданий выполнили без затруднений. SUS {c['sus_score']} из 100 при среднем значении 68. Профессиональность {professional_rating} из 10.
+В первых 8 анкетах троим было непонятно, сохраняется ли статус звонка. Ещё отмечали перегруженность мобильного экрана.
 
 Вопросы жюри:
-- Кто отвечал? 7 из 8 студенты, 5 из 8 с телефона. Выборка маленькая, это быстрый юзабилити-тест, а не исследование рынка.
+- Кто отвечал? Среди первых 8 участников 7 студентов, 5 проходили задания с телефона.
 - Что поменяли? Явное «Сохранено» у результата звонка и упрощённая мобильная раскладка.
 """)
     textbox(s, X0, 1.05, 9.0, 1.1, "CUSTDEV", size=FIGURE + 18, bold=True, spacing=1.0)
     textbox(s, X0, 2.25, 9.0, 0.5, f"{c['responses']} человек прошли 5 заданий в живом демо", size=24, color=MUTED)
     figs = [(str(c["responses"]), "ответов в форме"),
-            (f"{c['tasks_avg_clean_pct']:.0f} %", "заданий без затруднений"),
-            (f"{c['sus']['mean']:.0f}", "SUS из 100, норма 68"),
-            (f"{c['professional_1_10']['mean']:.1f}".replace(".", ","), "профессиональность из 10")]
+            (f"{c['tasks_avg_clean_pct']} %", "заданий без затруднений"),
+            (str(c["sus_score"]), "SUS из 100, норма 68"),
+            (professional_rating, "профессиональность из 10")]
     for i, (v, lab) in enumerate(figs):
         figure(s, X0 + i * 2.45, 3.25, 2.45, v, lab)
-    textbox(s, X0, 5.35, 9.4, 0.5, f"«{c['quotes'][1].capitalize()}», «{c['quotes'][0].lower()}»", size=BODY,
+    textbox(s, X0, 5.35, 9.4, 0.5, f"«{quotes[1].capitalize()}», «{quotes[0].lower()}»", size=BODY,
             color=TEXT, spacing=1.15)
-    textbox(s, X0, 5.85, 9.4, 0.8, "Чаще всего мешало: непонятно, сохраняется ли статус звонка (3 из 8)",
+    textbox(s, X0, 5.85, 9.4, 0.8, "В первых 8 анкетах троим было непонятно, сохраняется ли статус звонка",
             size=LABEL, color=MUTED)
     mascot_right(s, "wave", top=3.0, width=2.3)
 
