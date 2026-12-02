@@ -31,6 +31,13 @@ def days_label(value: float) -> str:
     return "0" if value == 0 else f"{value / 365:g} г.".replace(".", ",") if value >= 365 and value % 365 == 0 else f"{value:g}"
 
 
+def short_money(value) -> str:
+    value = float(value or 0)
+    if abs(value) >= 1e6:
+        return f"{value / 1e6:.1f} млн ₽".replace(".", ",")
+    return f"{value / 1e3:.0f} тыс. ₽"
+
+
 def money_label(value: float) -> str:
     return f"{value / 1e6:g} млн".replace(".", ",") if value >= 1e6 else f"{value / 1e3:g} тыс."
 
@@ -271,8 +278,10 @@ with cohort_box, st.container(key="card_clinic_cohorts"):
             tooltip=[alt.Tooltip("label:O", title="Когорта"), alt.Tooltip("months_since:O", title="Месяцев спустя"),
                      alt.Tooltip("patients:Q", title="Пациентов"), alt.Tooltip("share:Q", title="Доля", format=".0%")],
         )
+        # Narrow charts (phones) keep only colour and tooltip: the percentages would run together.
         text = base.mark_text(fontSize=10).encode(
             text=alt.Text("share:Q", format=".0%"),
+            opacity=alt.condition("width < 300", alt.value(0), alt.value(1)),
             color=alt.condition("datum.share > 0.33", alt.value("#FFFFFF"), alt.value("#48526E")),
         )
         st.altair_chart((heat + text).properties(height=330), width="stretch")
@@ -387,7 +396,7 @@ with st.container(key="card_clinic_calendar"):
 ui.anchor("clinic-economics")
 ltv_box, pareto_box = st.columns([1.15, 1], gap="medium")
 with ltv_box, st.container(key="card_clinic_ltv"):
-    ui.panel_head("LTV пациента", "выручка на пациента за всю историю")
+    ui.panel_head("LTV пациента", "выручка на пациента за всю историю · пациентов в группе")
     by = st.segmented_control("Группировка", ["Первый визит", "Сегмент"], default="Первый визит",
                                   label_visibility="collapsed")
     if by == "Сегмент":
@@ -403,13 +412,13 @@ with ltv_box, st.container(key="card_clinic_ltv"):
     if ltv.empty:
         ui.mascot_status("think", "Для LTV пока мало визитов.")
     else:
-        ltv = ltv.assign(text=[f"{ui.money(v, short=True)} · {ui.number(n)} пац." for v, n in zip(ltv["ltv"], ltv["patients"])])
-        base = alt.Chart(ltv).encode(y=alt.Y("category:N", title=None, sort=None, axis=alt.Axis(domain=False, ticks=False, labelLimit=170)),
-                                     x=alt.X("ltv:Q", title=None, axis=None, scale=alt.Scale(domainMax=float(ltv["ltv"].max()) * 1.6)))
+        ltv = ltv.assign(text=[f"{short_money(v)} · {ui.number(n)}" for v, n in zip(ltv["ltv"], ltv["patients"])])
+        base = alt.Chart(ltv).encode(y=alt.Y("category:N", title=None, sort=None, axis=alt.Axis(domain=False, ticks=False, labelLimit=130)),
+                                     x=alt.X("ltv:Q", title=None, axis=None, scale=alt.Scale(domainMax=float(ltv["ltv"].max()) * 2.2)))
         bars = base.mark_bar(cornerRadiusEnd=3, height={"band": 0.66}).encode(
             color=colors, tooltip=[alt.Tooltip("category:N", title="Группа"), alt.Tooltip("patients:Q", title="Пациентов"),
                                    alt.Tooltip("ltv:Q", title="LTV, ₽", format=",.0f")])
-        labels = base.mark_text(align="left", dx=6, fontSize=12, color="#48526E").encode(text="text:N")
+        labels = base.mark_text(align="left", dx=5, fontSize=11.5, color="#48526E").encode(text="text:N")
         st.altair_chart((bars + labels).properties(height=34 * len(ltv) + 10), width="stretch")
         # Compare the richest group with the most common one: that is where most patients come in.
         top, low = ltv.iloc[0], ltv.loc[ltv["patients"].idxmax()]
@@ -459,8 +468,13 @@ with left, st.container(key="card_clinic_categories"):
 with right, st.container(key="card_clinic_services"):
     ui.panel_head("Топ-10 услуг по выручке")
     rows = "".join(
-        f"<tr><td>{display_service(row.service_name)}</td><td>{int(row.quantity)}</td><td>{ui.money(row.revenue)}</td></tr>"
+        f"<tr><td>{display_service(row.service_name)}</td><td>{int(row.quantity)}</td>"
+        f'<td><span class="full">{ui.money(row.revenue)}</span><span class="short">{short_money(row.revenue)}</span></td></tr>'
         for row in data["top_services"].itertuples()
     )
+    # Phones show sums in тыс./млн so the revenue column always fits.
+    st.html("""<style>.st-key-card_clinic_services .short { display: none; }
+        @media (max-width: 700px) { .st-key-card_clinic_services .full { display: none; }
+          .st-key-card_clinic_services .short { display: inline; } }</style>""")
     st.html(f"""<table class="plain"><thead><tr><th>Услуга</th><th>Раз</th><th>Выручка</th></tr></thead>
         <tbody>{rows}</tbody></table>""")
