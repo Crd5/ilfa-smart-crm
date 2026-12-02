@@ -226,39 +226,39 @@ def chip(text: str, color: str, solid: bool = False) -> str:
 
 # Cached data. The cache is cleared after a new import.
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, ttl="10m")
 def archive_range() -> tuple[date, date] | None:
     with Session(get_engine()) as session:
         first, last = session.execute(select(func.min(Visit.visit_date), func.max(Visit.visit_date))).one()
     return (first, last) if first else None
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, ttl="10m")
 def dashboard(start: date, end: date) -> dict:
     with Session(get_engine()) as session:
         return get_dashboard(start, end, session=session)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, ttl="10m")
 def segments(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         return get_segments(day, session=session)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, ttl="10m")
 def offers(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         result = get_offers(day, session=session)
     return result.merge(patient_names(), on="patient_id", how="left")
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, ttl="10m")
 def history(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         return load_history(day, session=session)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, ttl="10m")
 def patient_names() -> pd.DataFrame:
     from src.db.models import Patient
 

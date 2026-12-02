@@ -69,7 +69,8 @@ ui.companion([
     {"anchor": "clinic-rfm", "pose": "think", "text": "Правее: дольше без визита. Выше: больше потратил. Вглубь: чаще ходит.",
      "hover": ".st-key-card_clinic_rfm [class*='st-key-rfm']"},
 ], faq=[
-    ("Что приносит больше всего?", f"{by_category.iloc[0]['category']}: {by_category.iloc[0]['share']:.0%} выручки за период."),
+    ("Что приносит больше всего?", f"{by_category.iloc[0]['category']}: {by_category.iloc[0]['share']:.0%} выручки за период."
+     if len(by_category) else "За период нет выручки по услугам."),
     ("Какой месяц лучший?", f"По выручке {monthly.loc[monthly['revenue'].idxmax(), 'label']}. Наведите на столбец, чтобы увидеть сумму."),
     ("Как читать облако?", "Каждая точка: пациент. Правее: дольше не был. Выше: больше потратил. Вглубь: чаще ходит. Нажмите на точку."),
     ("Кто такие «давно не были»?", "Пациенты без визита полгода и дольше. Им предлагаем вернуться на осмотр."),
@@ -128,7 +129,7 @@ with st.container(key="card_clinic_rfm"):
 
     flat = st.toggle("Плоский вид", help="Обычный график на случай, если 3D не работает на проекторе.")
     if flat:
-        pick = alt.selection_point(fields=["patient_id"], on="click")
+        pick = alt.selection_point(name="pick", fields=["patient_id"], on="click")
         scatter = alt.Chart(segments.assign(label=segments["segment"].map(ui.SEGMENTS),
                                             monetary=segments["monetary"].astype(float).clip(lower=1))).mark_circle(
             opacity=0.75).encode(
@@ -142,7 +143,7 @@ with st.container(key="card_clinic_rfm"):
                      alt.Tooltip("frequency:Q", title="Визитов"), alt.Tooltip("recency_days:Q", title="Дней назад")],
         ).add_params(pick)
         event = st.altair_chart(scatter.properties(height=460), width="stretch", on_select="rerun", key="flat")
-        picked = event.selection.get("param_1") if event else None
+        picked = event.selection.get("pick") if event else None
         if picked:
             ui.open_patient(picked[0]["patient_id"])
     else:

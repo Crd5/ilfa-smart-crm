@@ -165,11 +165,11 @@ def save_cards(session: Session, cards: list[tuple[str, Card]]) -> int:
 
 
 def import_folder(folder: Path, session: Session) -> ImportRun:
-    files = sorted(path for path in Path(folder).rglob("*") if path.suffix.casefold() == ".xls")
+    files = sorted(path for path in Path(folder).rglob("*") if path.is_file() and path.suffix.casefold() == ".xls")
     cards, errors = [], []
     for path in files:
-        contents = path.read_bytes()
         try:
+            contents = path.read_bytes()
             cards.append((sha256(contents).hexdigest(), parse_rows(read_xls(contents))))
         except Exception as error:  # one broken file must not stop the import
             errors.append({"file": path.name, "error": str(error)})

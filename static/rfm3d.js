@@ -167,7 +167,10 @@ async function start(host, state) {
     canvas.style.cursor = hovered !== null ? "pointer" : drag ? "grabbing" : "grab";
     if (hovered !== null) {
       const p = state.data.points[hovered];
-      tooltip.innerHTML = `<b>${p.name}</b>${p.label}<br>${p.text}`;
+      // Names come from the XLS: build the tooltip with textContent, never as HTML.
+      const title = document.createElement("b");
+      title.textContent = p.name;
+      tooltip.replaceChildren(title, p.label, document.createElement("br"), p.text);
       const screen = hit.point.clone().project(camera);
       const x = (screen.x + 1) / 2 * host.clientWidth;
       const y = (1 - screen.y) / 2 * host.clientHeight;

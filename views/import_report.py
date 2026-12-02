@@ -47,8 +47,11 @@ with st.container(key="card_import_upload"):
                              label_visibility="collapsed")
     if files and st.button("Загрузить", type="primary"):
         with tempfile.TemporaryDirectory() as folder:
-            for file in files:
-                Path(folder, Path(file.name).name).write_bytes(file.getvalue())
+            # A subfolder per file: two uploads with the same name must not overwrite each other.
+            for index, file in enumerate(files):
+                target = Path(folder, str(index), Path(file.name).name)
+                target.parent.mkdir()
+                target.write_bytes(file.getvalue())
             with Session(get_engine(), expire_on_commit=False) as session, session.begin():
                 run = import_folder(Path(folder), session)
         st.cache_data.clear()

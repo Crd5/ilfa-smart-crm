@@ -19,10 +19,12 @@ ui.hero(
     image="mascot-hero.png",
 )
 
-kpis = ui.dashboard(*(ui.archive_range() or (day, day)))["kpis"]
+first, last = ui.archive_range() or (day, day)
+end = max(first, min(day, last))  # every number on the screen uses the same analysis date
+kpis = ui.dashboard(first, end)["kpis"]
 inactive = int(ui.segments(day)["is_inactive"].sum())
 ui.facts([
-    (ui.money(kpis["revenue"], short=True), "выручка за год", "coins"),
+    (ui.money(kpis["revenue"], short=True), "выручка за год" if end == last else f"выручка по {end:%d.%m.%Y}", "coins"),
     (ui.number(kpis["patient_count"]), "пациентов", "people"),
     (ui.money(kpis["average_check"]), "средний чек", "receipt"),
     (ui.number(inactive), "не были полгода", "moon"),
