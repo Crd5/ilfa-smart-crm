@@ -1,4 +1,3 @@
-from datetime import datetime
 from html import escape
 
 import streamlit as st
@@ -63,27 +62,22 @@ OUTCOMES = ["Записался", "Перезвонить", "Не дозвони
 COLUMNS = [6.6, 1.8, 1.05]
 
 
-def save(patient_id: int) -> None:
-    outcome = st.session_state.get(f"call_{patient_id}")
+def save(patient_id: int, key: str) -> None:
+    outcome = st.session_state.get(key)
     if outcome:
-        saved = ui.store_call(patient_id, outcome)
-        st.session_state.setdefault("saved_at", {})[patient_id] = saved
+        ui.store_call(patient_id, outcome)
 
 
 latest = ui.calls_state().set_index("patient_id")
-saved_at = st.session_state.setdefault("saved_at", {})
-now = datetime.now().astimezone()
-today_calls = latest[[ui.local_time(called).date() == now.date() for called in latest["called_at"]]] if len(latest) else latest
-mine = today_calls[today_calls["role"] == ui.ROLES[ui.role()][0]] if len(today_calls) else today_calls
 done = int(calls["patient_id"].isin(latest.index).sum())
-booked = int((mine["outcome"] == "Записался").sum()) if len(mine) else 0
+call_count, booked = ui.calls_today()
 
 with st.container(key="card_calls"):
     ui.panel_head("Кому позвонить сегодня", f"{len(calls)} пациентов, сверху самые крупные суммы")
     if len(calls):
         st.html(f'<div class="calls-foot"><span>Отмечено <b>{done}</b> из {len(calls)}</span>'
                 f'<div class="progress"><i style="--w:{done / len(calls):.0%}"></i></div>'
-                f'<span>Мои звонки за сегодня: <b>{len(mine)}</b>, записались <b>{booked}</b></span></div>')
+                f'<span>Мои звонки за сегодня: <b>{call_count}</b>, записались <b>{booked}</b></span></div>')
     if calls.empty:
         ui.mascot_status("wave", "Звонков на эту дату нет.", "Проверьте дату анализа в меню слева.")
     else:
@@ -98,7 +92,7 @@ with st.container(key="card_calls"):
                 expected = ui.money(row.expected_payment) if row.expected_payment else "нет суммы"
                 status = ""
                 if last is not None:
-                    stamp = ui.local_time(saved_at.get(row.patient_id, last["called_at"]))
+                    stamp = ui.local_time(last["called_at"])
                     status = f'<em class="saved-at" title="Сохранено в базе">Сохранено ✓ {stamp:%H:%M}</em>'
                 rule = ui.RULES.get(row.rule, row.rule)
                 tone = ui.TONE_LABELS[row.tone].lower()
@@ -110,10 +104,11 @@ with st.container(key="card_calls"):
                       <p title="{escape(row.reason)}">{escape(row.reason)}</p></div>
                     <div class="sum{"" if row.expected_payment else " none"}">{expected}{status}</div></div>""")
                 current = last["outcome"] if last is not None and last["outcome"] in OUTCOMES else None
+                outcome_key = f"call_{row.patient_id}_{current or 'new'}"
                 outcome.selectbox(
                     "Результат звонка", OUTCOMES, index=OUTCOMES.index(current) if current else None,
-                    placeholder="Отметить…", key=f"call_{row.patient_id}", label_visibility="collapsed",
-                    on_change=save, args=(int(row.patient_id),),
+                    placeholder="Отметить…", key=outcome_key, label_visibility="collapsed",
+                    on_change=save, args=(int(row.patient_id), outcome_key),
                 )
                 if action.button("Карточка", key=f"open_{row.patient_id}", width="stretch"):
                     ui.open_patient(row.patient_id)

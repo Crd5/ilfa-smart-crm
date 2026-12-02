@@ -1,5 +1,6 @@
 """Smoke test: every page runs without errors on synthetic data in a temporary schema."""
 
+import os
 import unittest
 from unittest import mock
 from uuid import uuid4
@@ -58,3 +59,37 @@ class AppSmokeTest(unittest.TestCase):
             with self.subTest(page=page):
                 app.switch_page(page).run()
                 self.assertFalse(app.exception, [e.value for e in app.exception])
+
+    def test_today_counts_repeat_calls_even_after_another_role_calls(self):
+        from src.calls import save_call
+        from src.db.models import Patient
+
+        with Session(self.engine) as session:
+            patient_id = session.query(Patient.id).order_by(Patient.id).first()[0]
+            save_call(patient_id, "Перезвонить", "Администратор", session=session)
+            save_call(patient_id, "Записался", "Администратор", session=session)
+            save_call(patient_id, "Отказ", "Маркетолог", session=session)
+        app = AppTest.from_file("../app.py", default_timeout=60).run()
+        html = "\n".join(element.proto.body for element in app.get("html"))
+        self.assertIn("Мои звонки за сегодня: <b>2</b>, записались <b>1</b>", html)
+
+    def test_demo_reset_requires_explicit_opt_in(self):
+        app = AppTest.from_file("../app.py", default_timeout=60)
+        with mock.patch.dict(os.environ, {"ILFA_DEMO_ALLOW_RESET": "0"}):
+            app.run()
+            self.assertNotIn("Удалить результаты звонков", [button.label for button in app.button])
+        with mock.patch.dict(os.environ, {"ILFA_DEMO_ALLOW_RESET": "1"}):
+            app.run()
+            self.assertIn("Удалить результаты звонков", [button.label for button in app.button])
+
+    def test_today_refreshes_outcome_after_another_session_updates_it(self):
+        from src.calls import save_call
+
+        app = AppTest.from_file("../app.py", default_timeout=60).run()
+        outcome = next(widget for widget in app.selectbox if widget.label == "Результат звонка")
+        patient_id = int(outcome.key.split("_")[1])
+        with Session(self.engine) as session:
+            save_call(patient_id, "Перезвонить", "Администратор", session=session)
+        app.run()
+        outcome = next(widget for widget in app.selectbox if widget.label == "Результат звонка")
+        self.assertEqual(outcome.value, "Перезвонить")
