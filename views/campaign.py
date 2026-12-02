@@ -17,13 +17,14 @@ ui.companion([
     ("Тон можно выбрать?", "Тон подбираю сам по истории пациента, он виден в тексте и в карточке пациента."),
 ])
 
+ui.anchor("campaign-audience")
+filters_slot = ui.skeleton(230)  # placeholder while a cold cache computes the offers
 offers = ui.offers(day)
 segments = ui.segments(day).set_index("patient_id")
 offers = offers.join(segments[["recency_days", "frequency", "monetary"]], on="patient_id")
 counts = offers["rule"].value_counts()
 
-ui.anchor("campaign-audience")
-with st.container(key="card_campaign_filters"):
+with filters_slot.container(key="card_campaign_filters"):
     ui.panel_head("Аудитория", "повод и давность последнего визита")
     # Pills wrap on a phone, multiselect chips got clipped there.
     reasons, recency = st.columns([2.4, 1], gap="large")
@@ -51,32 +52,38 @@ if audience.empty:
     st.stop()
 
 ui.anchor("campaign-economy")
-with st.container(key="card_campaign_roi"):
-    ui.panel_head("Что вернёт рассылка", "прогноз до отправки, факт покажет контрольная группа")
-    uplift = st.slider("Ожидаемый прирост возврата, %", 1, 20, 5, key="uplift_pct",
-                       help="На сколько процентов больше пациентов вернётся после сообщения, чем без него. "
-                            "Осторожная оценка для одной рассылки: 3–8%.") / 100
-    extra = len(test) * uplift
-    revenue = extra * average_check
-    biggest = max(len(test), control, 1)
-    # Two plain bars, no tooltips: the test group shows the extra returns as a filled part.
-    st.html(f"""<div class="groups">
-      <div class="lead-sum"><b class="num">+{ui.money(revenue, short=True)}</b>
-        <span>дополнительной выручки: вернутся ещё около {extra:.0f}
-        {ui.plural(round(extra), "пациента", "пациентов", "пациентов")} из {ui.number(len(test))}</span></div>
-      <div class="group">
-        <span class="g-name">Получат сообщение</span>
-        <div class="g-track" style="--w:{len(test) / biggest:.3f}"><i style="--f:{uplift:.3f}"></i></div>
-        <span class="g-value num">{ui.number(len(test))} · <b>+{extra:.0f}</b> вернутся</span>
-      </div>
-      <div class="group control">
-        <span class="g-name">Контроль 20%</span>
-        <div class="g-track" style="--w:{control / biggest:.3f}"></div>
-        <span class="g-value num">{ui.number(control)} · без сообщения</span>
-      </div>
-      <p class="note">Закрашенная часть: пациенты, которые вернутся благодаря сообщению. Через 30 дней сравните долю
-        вернувшихся в двух группах: разница и есть настоящий эффект рассылки.</p>
-    </div>""")
+@st.fragment
+def forecast(test_size: int, control: int, average_check: float) -> None:
+    """The uplift slider reruns only the forecast card."""
+    with st.container(key="card_campaign_roi"):
+        ui.panel_head("Что вернёт рассылка", "прогноз до отправки, факт покажет контрольная группа")
+        uplift = st.slider("Ожидаемый прирост возврата, %", 1, 20, 5, key="uplift_pct",
+                           help="На сколько процентов больше пациентов вернётся после сообщения, чем без него. "
+                                "Осторожная оценка для одной рассылки: 3–8%.") / 100
+        extra = test_size * uplift
+        revenue = extra * average_check
+        biggest = max(test_size, control, 1)
+        # Two plain bars, no tooltips: the test group shows the extra returns as a filled part.
+        st.html(f"""<div class="groups">
+          <div class="lead-sum"><b class="num">+{ui.money(revenue, short=True)}</b>
+            <span>дополнительной выручки: вернутся ещё около {extra:.0f}
+            {ui.plural(round(extra), "пациента", "пациентов", "пациентов")} из {ui.number(test_size)}</span></div>
+          <div class="group">
+            <span class="g-name">Получат сообщение</span>
+            <div class="g-track" style="--w:{test_size / biggest:.3f}"><i style="--f:{uplift:.3f}"></i></div>
+            <span class="g-value num">{ui.number(test_size)} · <b>+{extra:.0f}</b> вернутся</span>
+          </div>
+          <div class="group control">
+            <span class="g-name">Контроль 20%</span>
+            <div class="g-track" style="--w:{control / biggest:.3f}"></div>
+            <span class="g-value num">{ui.number(control)} · без сообщения</span>
+          </div>
+          <p class="note">Закрашенная часть: пациенты, которые вернутся благодаря сообщению. Через 30 дней сравните долю
+            вернувшихся в двух группах: разница и есть настоящий эффект рассылки.</p>
+        </div>""")
+
+
+forecast(len(test), control, average_check)
 
 ui.anchor("campaign-messages")
 with st.container(key="card_campaign_messages"):

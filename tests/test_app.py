@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from streamlit.testing.v1 import AppTest
 
-PAGES = ["views/today.py", "views/clinic.py", "views/patient.py", "views/campaign.py", "views/import_report.py"]
+PAGES = ["views/today.py", "views/clinic.py", "views/patient.py", "views/campaign.py", "views/import_report.py", "views/about.py"]
 
 
 class AppSmokeTest(unittest.TestCase):
@@ -60,6 +60,28 @@ class AppSmokeTest(unittest.TestCase):
                 app.switch_page(page).run()
                 self.assertFalse(app.exception, [e.value for e in app.exception])
 
+    def test_roles_register_only_their_screens(self):
+        from src import ui
+
+        def title(app):
+            heads = [element.value for element in app.html if "page-head" in element.value]
+            return heads[0].split("<h1>")[1].split("</h1>")[0] if heads else None
+
+        for role, (_, start, screens, _) in ui.ROLES.items():
+            app = AppTest.from_file("../app.py", default_timeout=60)
+            app.session_state["role"] = role
+            app.run()
+            with self.subTest(role=role):
+                self.assertFalse(app.exception, [e.value for e in app.exception])
+                self.assertEqual(title(app), ui.PAGES[start][0])
+                for page in screens:
+                    app.switch_page(page).run()
+                    self.assertFalse(app.exception, [e.value for e in app.exception])
+                    self.assertEqual(title(app), ui.PAGES[page][0])
+                for page in set(PAGES) - set(screens):  # foreign screens are not registered at all
+                    with self.assertRaises(ValueError):
+                        app.switch_page(page)
+
     def test_today_counts_repeat_calls_even_after_another_role_calls(self):
         from src.calls import save_call
         from src.db.models import Patient
@@ -69,7 +91,9 @@ class AppSmokeTest(unittest.TestCase):
             save_call(patient_id, "Перезвонить", "Администратор", session=session)
             save_call(patient_id, "Записался", "Администратор", session=session)
             save_call(patient_id, "Отказ", "Маркетолог", session=session)
-        app = AppTest.from_file("../app.py", default_timeout=60).run()
+        app = AppTest.from_file("../app.py", default_timeout=60)
+        app.session_state["role"] = "admin"
+        app.run()
         html = "\n".join(element.proto.body for element in app.get("html"))
         self.assertIn("Мои звонки за сегодня: <b>2</b>, записались <b>1</b>", html)
 
