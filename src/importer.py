@@ -23,6 +23,9 @@ from src.db.models import Doctor, ImportRun, Patient, Service, Visit, VisitServi
 CARD_HEADERS = {0: "№", 1: "дата визита", 3: "фамилия", 4: "имя", 5: "пол", 8: "комментарий"}
 SERVICE_HEADERS = ["наименование", "врач", "количество", "цена", "сумма"]
 FIRST_SERVICE_ROW = 12
+PG_INT_MIN = -(2 ** 31)
+PG_INT_MAX = 2 ** 31 - 1
+MAX_MONEY = Decimal("999999999999.99")
 
 
 @dataclass(frozen=True)
@@ -55,7 +58,13 @@ def patient_key(last_name: str, first_name: str) -> str:
 
 
 def money(value) -> Decimal:
-    return Decimal(str(value)).quantize(Decimal("0.01"))
+    amount = Decimal(str(value))
+    if not amount.is_finite() or abs(amount) >= MAX_MONEY + Decimal("0.01"):
+        raise ValueError("денежная сумма выходит за допустимый диапазон")
+    rounded = amount.quantize(Decimal("0.01"))
+    if abs(rounded) > MAX_MONEY:
+        raise ValueError("денежная сумма выходит за допустимый диапазон")
+    return rounded
 
 
 def parse_rows(rows: list[list]) -> Card:
@@ -71,6 +80,8 @@ def parse_rows(rows: list[list]) -> Card:
     number = rows[0][1]
     if not isinstance(number, float) or not number.is_integer():
         raise ValueError("номер визита не целое число")
+    if not PG_INT_MIN <= number <= PG_INT_MAX:
+        raise ValueError("номер визита выходит за допустимый диапазон")
     visit_date = datetime.strptime(clean(rows[1][1]), "%d.%m.%Y").date()
     last_name, first_name = clean(rows[3][1]), clean(rows[4][1])
     if not last_name or not first_name:
@@ -83,6 +94,8 @@ def parse_rows(rows: list[list]) -> Card:
             raise ValueError("количество, цена и сумма должны быть числами")
         if quantity <= 0 or not quantity.is_integer():
             raise ValueError("количество услуги должно быть целым и больше нуля")
+        if quantity > PG_INT_MAX:
+            raise ValueError("количество услуги выходит за допустимый диапазон")
         lines.append(ServiceLine(
             name=clean(name) or "Услуга без названия",
             doctor=clean(doctor) or None,
@@ -91,6 +104,7 @@ def parse_rows(rows: list[list]) -> Card:
             amount=money(amount),
         ))
 
+    money(sum((line.amount for line in lines), Decimal(0)))
     return Card(
         number=int(number),
         visit_date=visit_date,

@@ -52,7 +52,7 @@ calls = (offers.assign(open_work=offers["priority"] >= 90)
          .sort_values(["open_work", "expected_payment", "priority"], ascending=False).head(20))
 ui.companion([
     {"anchor": "top", "pose": "wave", "text": "Здесь оценка суммы за этапы лечения, которые ещё предстоит завершить."},
-    {"anchor": "calls", "pose": "phone", "text": "Звоните сверху вниз. Я ничего не отправляю сам, а результат отметьте справа: он сразу сохраняется в базе."},
+    {"anchor": "calls", "pose": "phone", "text": "Звоните сверху вниз. Я ничего не отправляю сам, а результат отметьте справа: он сразу сохраняется в вашей сессии."},
     {"anchor": "export", "pose": "clipboard", "text": "Список можно скачать: в файле нет ФИО, только номер пациента и текст."},
 ], faq=[
     ("Откуда эта сумма?", "Сложил доплаты из комментариев врачей. Где суммы нет, взял медианную цену следующего этапа."),
@@ -100,7 +100,7 @@ def call_list() -> None:
                     status = ""
                     if last is not None:
                         stamp = ui.local_time(last["called_at"])
-                        status = f'<em class="saved-at" title="Сохранено в базе">Сохранено ✓ {stamp:%H:%M}</em>'
+                        status = f'<em class="saved-at" title="Сохранено в этой сессии">Сохранено ✓ {stamp:%H:%M}</em>'
                     rule = ui.RULES.get(row.rule, row.rule)
                     tone = ui.TONE_LABELS[row.tone].lower()
                     text.html(f"""<div class="call">

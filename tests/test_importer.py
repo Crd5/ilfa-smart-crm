@@ -79,6 +79,29 @@ class SaveCardsTest(unittest.TestCase):
             doctors = session.scalars(select(func.count(func.distinct(VisitService.doctor_id)))).one()
             self.assertEqual(doctors, 2)
 
+    def test_import_folder_skips_out_of_range_card_and_saves_valid_card(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from src.db.models import Visit
+        from src.importer import import_folder
+
+        cards = {
+            b"valid": card_rows(),
+            b"number": card_rows(number=2147483648.0),
+            b"quantity": card_rows(services=(("Осмотр", "", 2147483648.0, 1.0, 1.0),)),
+            b"price": card_rows(services=(("Осмотр", "", 1.0, 1e12, 1.0),)),
+            b"total": card_rows(services=(("Осмотр", "", 1.0, 1.0, 6e11),) * 2),
+        }
+        with tempfile.TemporaryDirectory() as folder, Session(self.connection) as session:
+            for name in cards:
+                Path(folder, name.decode() + ".xls").write_bytes(name)
+            with patch("src.importer.read_xls", side_effect=cards.__getitem__):
+                run = import_folder(Path(folder), session)
+            self.assertEqual((run.files_total, run.imported, run.errors), (5, 1, 4))
+            self.assertEqual(session.scalars(select(Visit.card_number)).all(), [101])
+
     def test_import_folder_reports_broken_files(self):
         import tempfile
         from pathlib import Path
