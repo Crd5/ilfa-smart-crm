@@ -295,6 +295,46 @@ def get_treatment_flows(as_of: date, *, session: Session) -> pd.DataFrame:
                               ignore_index=True)[list(FLOW_COLUMNS)]
 
 
+LTV_COLUMNS = ("category", "patients", "ltv", "revenue")
+
+
+def get_ltv_by_first_category(as_of: date, *, session: Session) -> pd.DataFrame:
+    """Average lifetime revenue per patient, grouped by the category of the first visit with services.
+
+    LTV is the sum of all visit totals up to as_of (float roubles, chart only).
+    Patients whose visits never had services have no first category and stay out.
+    """
+    _require_date(as_of, "as_of")
+    first = _visit_categories(as_of, session).drop_duplicates("patient_id")[["patient_id", "category"]]
+    money = get_segments(as_of, session=session)[["patient_id", "monetary"]]
+    joined = first.merge(money, on="patient_id")
+    if joined.empty:
+        return pd.DataFrame(columns=LTV_COLUMNS)
+    joined["monetary"] = joined["monetary"].astype(float)
+    result = joined.groupby("category").agg(patients=("patient_id", "count"), revenue=("monetary", "sum")).reset_index()
+    result["ltv"] = result["revenue"] / result["patients"]
+    return result.sort_values(["ltv", "category"], ascending=[False, True], ignore_index=True)[list(LTV_COLUMNS)]
+
+
+def revenue_concentration(amounts) -> tuple[pd.DataFrame, float]:
+    """Pareto curve: share of revenue from the top share of patients, sorted by spending.
+
+    Returns the curve (patient_share, revenue_share, both 0..1, starting at 0)
+    and the smallest patient share that brings 80% of revenue. Refunds count as zero.
+    """
+    values = sorted((max(float(a), 0.0) for a in amounts), reverse=True)
+    total = sum(values)
+    if not values or total == 0:
+        return pd.DataFrame({"patient_share": [0.0], "revenue_share": [0.0]}), 0.0
+    shares, running, top80 = [(0.0, 0.0)], 0.0, None
+    for index, value in enumerate(values, start=1):
+        running += value
+        shares.append((index / len(values), running / total))
+        if top80 is None and running / total >= 0.8 - 1e-12:
+            top80 = index / len(values)
+    return pd.DataFrame(shares, columns=["patient_share", "revenue_share"]), top80
+
+
 def _validate_range(start: date, end: date) -> None:
     _require_date(start, "start")
     _require_date(end, "end")

@@ -5,7 +5,7 @@ from unittest import TestCase
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
-from src.analytics import get_dashboard, get_day_summary, get_segments
+from src.analytics import get_dashboard, get_day_summary, get_segments, revenue_concentration
 
 
 class AnalyticsTest(TestCase):
@@ -215,3 +215,14 @@ class AnalyticsTest(TestCase):
         summary = get_day_summary(date(2026, 3, 2), session=self.session)
         self.assertEqual((summary["visits"], summary["revenue"]), (0, Decimal("0.00")))
         self.assertTrue(summary["top_services"].empty)
+
+    def test_revenue_concentration_finds_the_share_behind_80_percent(self):
+        curve, top80 = revenue_concentration([Decimal("800"), Decimal("100"), Decimal("50"), Decimal("50"), Decimal("-20")])
+        self.assertEqual(top80, 0.2)
+        self.assertEqual(curve.iloc[0].tolist(), [0.0, 0.0])
+        self.assertEqual(curve.iloc[-1].tolist(), [1.0, 1.0])
+        self.assertEqual(len(curve), 6)
+
+    def test_revenue_concentration_of_nothing_is_empty(self):
+        curve, top80 = revenue_concentration([])
+        self.assertEqual((len(curve), top80), (1, 0.0))

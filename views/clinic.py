@@ -7,7 +7,7 @@ import streamlit as st
 from sqlalchemy.orm import Session
 
 from src import ui
-from src.analytics import NO_RETURN, get_day_summary
+from src.analytics import NO_RETURN, get_day_summary, get_ltv_by_first_category, revenue_concentration
 from src.db.connection import get_engine
 from src.personalization import display_service
 
@@ -39,6 +39,17 @@ def money_label(value: float) -> str:
 def day_summary(day) -> dict:
     with Session(get_engine()) as session:
         return get_day_summary(day, session=session)
+
+
+@st.cache_data(show_spinner=False, ttl="10m")
+def ltv_by_first(day) -> pd.DataFrame:
+    with Session(get_engine()) as session:
+        return get_ltv_by_first_category(day, session=session)
+
+
+@st.cache_data(show_spinner=False, ttl="10m")
+def concentration(day) -> tuple[pd.DataFrame, float]:
+    return revenue_concentration(ui.segments(day)["monetary"])
 
 
 WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]
@@ -368,9 +379,68 @@ with st.container(key="card_clinic_calendar"):
             day_panel(picked)
         else:
             busiest = daily.groupby("wd")["visits"].mean().reindex(WEEKDAYS)
-            st.html(f'<p class="note">Нажмите на день, чтобы увидеть его визиты, выручку и услуги. '
+            st.html('<p class="note">Нажмите на день, чтобы увидеть его визиты, выручку и услуги. '
                     f'Самый загруженный день недели: <b>{busiest.idxmax()}</b>, в среднем '
-                    f'{busiest.max():.1f}'.replace(".", ",") + ' визита. Пустые клетки: дни без приёма.</p>')
+                    + f'{busiest.max():.1f}'.replace(".", ",") + ' визита. Пустые клетки: дни без приёма.</p>')
+
+# Patient economics: lifetime value by entry point and how concentrated revenue is.
+ui.anchor("clinic-economics")
+ltv_box, pareto_box = st.columns([1.15, 1], gap="medium")
+with ltv_box, st.container(key="card_clinic_ltv"):
+    ui.panel_head("LTV пациента", "выручка на пациента за всю историю")
+    by = st.segmented_control("Группировка", ["Первый визит", "Сегмент"], default="Первый визит",
+                                  label_visibility="collapsed")
+    if by == "Сегмент":
+        seg = ui.segments(day).assign(monetary=lambda f: f["monetary"].astype(float))
+        ltv = (seg.groupby("segment").agg(patients=("patient_id", "count"), ltv=("monetary", "mean")).reset_index()
+               .assign(category=lambda f: f["segment"].map(ui.SEGMENTS)).sort_values("ltv", ascending=False))
+        colors = alt.Color("segment:N", legend=None, scale=alt.Scale(domain=list(ui.SEGMENT_COLORS),
+                                                                     range=list(ui.SEGMENT_COLORS.values())))
+    else:
+        ltv = ltv_by_first(day)
+        ltv = ltv[ltv["patients"] >= 10]  # tiny groups give noisy averages
+        colors = alt.value("#3346D3")
+    if ltv.empty:
+        ui.mascot_status("think", "Для LTV пока мало визитов.")
+    else:
+        ltv = ltv.assign(text=[f"{ui.money(v, short=True)} · {ui.number(n)} пац." for v, n in zip(ltv["ltv"], ltv["patients"])])
+        base = alt.Chart(ltv).encode(y=alt.Y("category:N", title=None, sort=None, axis=alt.Axis(domain=False, ticks=False, labelLimit=170)),
+                                     x=alt.X("ltv:Q", title=None, axis=None, scale=alt.Scale(domainMax=float(ltv["ltv"].max()) * 1.6)))
+        bars = base.mark_bar(cornerRadiusEnd=3, height={"band": 0.66}).encode(
+            color=colors, tooltip=[alt.Tooltip("category:N", title="Группа"), alt.Tooltip("patients:Q", title="Пациентов"),
+                                   alt.Tooltip("ltv:Q", title="LTV, ₽", format=",.0f")])
+        labels = base.mark_text(align="left", dx=6, fontSize=12, color="#48526E").encode(text="text:N")
+        st.altair_chart((bars + labels).properties(height=34 * len(ltv) + 10), width="stretch")
+        # Compare the richest group with the most common one: that is where most patients come in.
+        top, low = ltv.iloc[0], ltv.loc[ltv["patients"].idxmax()]
+        ratio = top["ltv"] / low["ltv"] if low["ltv"] else 0
+        group = "сегмента" if by == "Сегмент" else "с первым визитом в направлении"
+        st.html(f'<p class="note">Пациенты {group} <b>{top["category"]}</b> приносят в среднем {ui.money(top["ltv"])}, '
+                f'это в <b>{ratio:.1f}</b>'.replace(".", ",", 1) + f' раза больше, чем самой многочисленной группы <b>{low["category"]}</b> '
+                f'({ui.number(low["patients"])} пац., {ui.money(low["ltv"])}).</p>' if ratio > 1 else "")
+
+with pareto_box, st.container(key="card_clinic_pareto"):
+    ui.panel_head("Концентрация выручки", "доля выручки от доли пациентов, по убыванию трат")
+    curve, top80 = concentration(day)
+    if top80:
+        step = max(1, len(curve) // 200)
+        thin = pd.concat([curve.iloc[::step], curve.iloc[[-1]]]).drop_duplicates()
+        area = alt.Chart(thin).mark_area(line={"color": "#3346D3", "strokeWidth": 2}, color="#3346D3", opacity=0.14).encode(
+            x=alt.X("patient_share:Q", title="доля пациентов", axis=alt.Axis(format="%", tickCount=5)),
+            y=alt.Y("revenue_share:Q", title="доля выручки", axis=alt.Axis(format="%", tickCount=5)),
+            tooltip=[alt.Tooltip("patient_share:Q", title="Пациентов", format=".0%"),
+                     alt.Tooltip("revenue_share:Q", title="Выручки", format=".0%")])
+        mark = pd.DataFrame({"x": [top80], "y": [0.8]})
+        rules = (alt.Chart(mark).mark_rule(color="#D9534F", strokeDash=[4, 3]).encode(x="x:Q")
+                 + alt.Chart(mark).mark_rule(color="#D9534F", strokeDash=[4, 3]).encode(y="y:Q")
+                 + alt.Chart(mark).mark_point(color="#D9534F", filled=True, size=70).encode(x="x:Q", y="y:Q")
+                 + alt.Chart(mark).mark_text(align="left", dx=8, dy=14, color="#10162B", fontWeight=600).encode(
+                     x="x:Q", y="y:Q", text=alt.value(f"{top80:.0%} пациентов → 80% выручки")))
+        st.altair_chart((area + rules).properties(height=260), width="stretch")
+        st.html(f'<p class="note"><b>{top80:.0%}</b> пациентов дают 80% выручки. Удержать их дешевле, '
+                'чем найти новых: это первые в списке звонков.</p>')
+    else:
+        ui.mascot_status("think", "За период нет выручки.")
 
 ui.anchor("clinic-services")
 left, right = st.columns([1, 1.15], gap="medium")
