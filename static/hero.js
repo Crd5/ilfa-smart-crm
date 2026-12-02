@@ -31,13 +31,63 @@ export default function ({ parentElement, data }) {
     buddy.classList.remove("jump"); void buddy.offsetWidth; buddy.classList.add("jump");
   });
 
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
   const value = root.querySelector(".value");
+  const figure = buddy.querySelector("img");
+  const floor = root.querySelector(".floor");
   const start = performance.now();
-  let frame = requestAnimationFrame(function tick(time) {
-    const progress = Math.min(1, (time - start) / 820);
-    value.textContent = format(data.total * (1 - (1 - progress) ** 4));
-    frame = progress < 1 ? requestAnimationFrame(tick) : 0;
-  });
-  return () => cancelAnimationFrame(frame);
+  let frame = 0;
+  let counting = !preference.matches;
+  let x = 0, y = 0, targetX = 0, targetY = 0;
+
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(tick);
+  }
+
+  function tick(time) {
+    frame = 0;
+    if (counting) {
+      const progress = preference.matches ? 1 : Math.min(1, (time - start) / 820);
+      value.textContent = format(data.total * (1 - (1 - progress) ** 4));
+      counting = progress < 1;
+    }
+    if (preference.matches) {
+      x = y = 0;
+      figure.style.transform = floor.style.transform = "";
+      return;
+    }
+
+    x += (targetX - x) * .13;
+    y += (targetY - y) * .13;
+    const moving = Math.abs(targetX - x) + Math.abs(targetY - y) > .005;
+    if (!moving) {
+      x = targetX;
+      y = targetY;
+    }
+    figure.style.transform = `translate(${x * 10}px, ${y * 6}px) rotateY(${x * 16}deg) rotateX(${-y * 8}deg)`;
+    floor.style.transform = `translateX(${x * 14}px) scaleX(${1 - Math.abs(x) * .12})`;
+    if (counting || moving) schedule();
+  }
+
+  const move = (event) => {
+    if (event.pointerType !== "mouse" || preference.matches || !figure.getClientRects().length) return;
+    const box = root.getBoundingClientRect();
+    targetX = Math.max(-1, Math.min(1, 2 * (event.clientX - box.left) / box.width - 1));
+    targetY = Math.max(-1, Math.min(1, 2 * (event.clientY - box.top) / box.height - 1));
+    schedule();
+  };
+  const reset = () => {
+    targetX = targetY = 0;
+    schedule();
+  };
+  root.addEventListener("pointermove", move, { passive: true });
+  root.addEventListener("pointerleave", reset);
+  preference.addEventListener("change", reset);
+  if (counting) schedule();
+  return () => {
+    cancelAnimationFrame(frame);
+    root.removeEventListener("pointermove", move);
+    root.removeEventListener("pointerleave", reset);
+    preference.removeEventListener("change", reset);
+  };
 }

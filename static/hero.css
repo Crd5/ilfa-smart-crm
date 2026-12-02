@@ -16,7 +16,7 @@ td:first-child { display: flex; align-items: center; gap: .55rem; }
 td:first-child::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 2px; background: var(--c); }
 .n { color: #AEB8E8; text-align: right; width: 3.5rem; }
 .sum { text-align: right; width: 6.5rem; font-weight: 600; white-space: nowrap; }
-.stage { position: relative; display: flex; align-items: flex-end; justify-content: center; min-height: 300px; }
+.stage { position: relative; perspective: 700px; display: flex; align-items: flex-end; justify-content: center; min-height: 300px; }
 .buddy { position: relative; z-index: 2; border: 0; padding: 0; background: none; cursor: pointer; animation: bob 4.6s ease-in-out infinite; }
 .buddy:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 6px; border-radius: 20px; }
 .buddy.jump { animation: jump .62s cubic-bezier(.3,1.5,.5,1), bob 4.6s ease-in-out .62s infinite; }
