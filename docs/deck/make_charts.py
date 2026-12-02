@@ -77,20 +77,28 @@ def monthly(session):
             "first": f"{months[0]:%m.%Y}", "last": f"{months[-1]:%m.%Y}"}
 
 
+SHORT_REASONS = {"one_visit": "Пришли один раз", "kids_checkup": "Детский осмотр", "unfinished": "Лечение\nне завершено",
+                 "hygiene_only": "Только гигиена", "inactive": "Давно не были", "hygiene_recall": "Профгигиена",
+                 "stage_review": "Открытый этап", "treatment_control": "Контроль после лечения",
+                 "implant_hygiene": "Гигиена после импланта"}
+
+
 def reasons(offers):
-    counts = offers["rule"].value_counts().sort_values()
-    fig, ax = plt.subplots(figsize=(4.8, 3.6))
-    ax.barh([RULE_LABELS[r] for r in counts.index], counts.values, height=0.62, color="#4A5C9E")
-    for i, v in enumerate(counts.values):
-        ax.text(v + counts.max() * 0.02, i, str(v), va="center", fontsize=12, color=MUTED)
+    """The six most frequent reasons, sized for the slide: labels and numbers print at 13 pt."""
+    counts = offers["rule"].value_counts()
+    top = counts.head(6).sort_values()
+    fig, ax = plt.subplots(figsize=(3.2, 3.3))
+    ax.barh([SHORT_REASONS.get(r, RULE_LABELS[r]) for r in top.index], top.values, height=0.62, color="#4A5C9E")
+    for i, v in enumerate(top.values):
+        ax.text(v + top.max() * 0.03, i, str(v), va="center", fontsize=13, color=TEXT)
     ax.set_xticks([])
     for side in ("top", "right", "bottom"):
         ax.spines[side].set_visible(False)
     ax.spines["left"].set_color(LINE)
-    ax.tick_params(length=0, labelsize=12, colors=TEXT)
-    ax.set_xlim(0, counts.max() * 1.15)
+    ax.tick_params(length=0, labelsize=13, colors=TEXT)
+    ax.set_xlim(0, top.max() * 1.22)
     save(fig, "reasons")
-    return {RULE_LABELS[r]: int(v) for r, v in counts.items()}
+    return {RULE_LABELS[r]: int(v) for r, v in counts.sort_values().items()}
 
 
 def economics(offers, segments):
@@ -163,6 +171,12 @@ def main():
             "union all select 'no_lines', count(*) from visits v where not exists "
             "(select 1 from visit_services x where x.visit_id = v.id)")).all())
         facts_month = monthly(session)
+        # Pareto as on the "Clinic" screen: the smallest share of patients that brings 80% of revenue.
+        pareto = session.execute(text(
+            "with p as (select patient_id, greatest(sum(total_amount), 0) a from visits group by 1), "
+            "r as (select sum(a) over (order by a desc rows unbounded preceding) / sum(a) over () c, "
+            "row_number() over (order by a desc) n, count(*) over () t from p) "
+            "select min(n)::float / max(t) from r where c >= 0.8")).scalar()
     facts = {"visits": int(visits[0]), "revenue": float(visits[1]), **{k: int(v) for k, v in counts.items()}}
     lines = history[history["service"] != ""]
     by_cat = lines.groupby("category")["amount"].sum().astype(float)
@@ -173,6 +187,7 @@ def main():
     facts["tones"] = {k: int(v) for k, v in offers["tone"].value_counts().items()}
     facts["offers"] = int(len(offers))
     facts["monthly"] = facts_month
+    facts["pareto_share"] = round(float(pareto) * 100)
     facts["reasons"] = reasons(offers)
     facts["economics"] = economics(offers, segments)
     rfm_3d(segments)
