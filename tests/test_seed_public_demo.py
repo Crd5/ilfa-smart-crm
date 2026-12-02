@@ -1,3 +1,6 @@
+from decimal import Decimal
+
+
 from support import PostgresTestCase
 
 from scripts.seed_demo import seed_demo_data
@@ -14,7 +17,10 @@ class PublicDemoSeedTest(PostgresTestCase):
 
         dashboard = get_dashboard(PUBLIC_START, AS_OF, session=self.session)
         self.assertEqual(dashboard["kpis"]["patient_count"], 1918)
-        self.assertGreater(dashboard["kpis"]["revenue"], 100_000_000)
+        self.assertEqual(dashboard["kpis"]["visit_count"], 8652)
+        self.assertEqual(dashboard["kpis"]["visits_with_services"], 6191)
+        self.assertEqual(round(dashboard["kpis"]["revenue"] / 1_000_000, 1), Decimal("129.2"))
+        self.assertEqual(len(dashboard["monthly"]), 12)
         offers = get_offers(AS_OF, session=self.session)
         active = offers[offers["rule"].isin(("unfinished", "stage_review"))]
         self.assertEqual(len(active), 170)

@@ -1,3 +1,4 @@
+from datetime import timedelta
 from html import escape
 
 import altair as alt
@@ -168,10 +169,16 @@ with st.container(key="card_patient_timeline"):
     top = float(timeline["amount"].max() or 0)
     # Legend of circle sizes in rubles: up to three round sums under the largest visit.
     steps = sorted({_round_sum(top * share) for share in (0.15, 0.5, 1)} - {0}) if top else []
+    dates = timeline["visit_date"]
+    date_scale = alt.Scale(padding=14)
+    if dates.nunique() == 1:
+        first_visit = dates.iloc[0]
+        date_scale = alt.Scale(domain=[(first_visit - timedelta(days=14)).isoformat(), (first_visit + timedelta(days=14)).isoformat()])
     chart = alt.Chart(timeline).mark_circle(opacity=0.85).encode(
-        x=alt.X("visit_date:T", title=None, axis=alt.Axis(format="%d.%m.%y", tickCount=6)),
+        x=alt.X("visit_date:T", title=None, scale=date_scale,
+                axis=alt.Axis(format="%d.%m.%y", tickCount=6, grid=True)),
         y=alt.Y("category:N", title=None, sort=alt.EncodingSortField("amount", op="sum", order="descending"),
-                axis=alt.Axis(ticks=False, domain=False, labelLimit=170)),
+                axis=alt.Axis(ticks=False, domain=False, labelLimit=170, grid=True)),
         size=alt.Size("amount:Q", scale=alt.Scale(range=[40, 700], domain=[0, max(top, 1)]),
                       legend=alt.Legend(title="Сумма визита", direction="horizontal", values=steps,
                                         labelExpr=ui.RUB_LABEL,

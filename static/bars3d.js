@@ -203,7 +203,7 @@ async function start(host, state) {
     canvas.style.cursor = drag ? "grabbing" : hovered ? "pointer" : "grab";
 
     if (hovered) {
-      const { month, category, value, unit } = hovered.userData;
+      const { month, category, value } = hovered.userData;
       const title = document.createElement("b");
       title.textContent = `${category}, ${month}`;
       tooltip.replaceChildren(title, `${rubles.format(value * 1_000_000)} ₽`);
