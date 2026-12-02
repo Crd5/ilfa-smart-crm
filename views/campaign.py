@@ -17,13 +17,14 @@ ui.companion([
     ("Тон можно выбрать?", "Тон подбираю сам по истории пациента, он виден в тексте и в карточке пациента."),
 ])
 
+ui.anchor("campaign-audience")
+filters_slot = ui.skeleton(230)  # placeholder while a cold cache computes the offers
 offers = ui.offers(day)
 segments = ui.segments(day).set_index("patient_id")
 offers = offers.join(segments[["recency_days", "frequency", "monetary"]], on="patient_id")
 counts = offers["rule"].value_counts()
 
-ui.anchor("campaign-audience")
-with st.container(key="card_campaign_filters"):
+with filters_slot.container(key="card_campaign_filters"):
     ui.panel_head("Аудитория", "повод и давность последнего визита")
     # Pills wrap on a phone, multiselect chips got clipped there.
     reasons, recency = st.columns([2.4, 1], gap="large")

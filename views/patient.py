@@ -40,7 +40,9 @@ query = st.text_input("Найти пациента", placeholder="Фамилия
                       icon=":material/search:")
 if "patient_id" not in st.session_state:
     # Opened from the menu: show the first patient of today's call list right away.
+    card_slot = ui.skeleton(360)
     calls = ui.offers(day)
+    card_slot.empty()
     calls = calls.assign(open_work=calls["priority"] >= 90).sort_values(
         ["open_work", "expected_payment", "priority"], ascending=False)
     if len(calls):
