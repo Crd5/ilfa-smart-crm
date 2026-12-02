@@ -322,6 +322,33 @@ def get_daily_visits(start: date, end: date, *, session: Session) -> pd.DataFram
     return pd.DataFrame(rows, columns=DAILY_COLUMNS)
 
 
+class DaySummary(TypedDict):
+    visits: int
+    patients: int
+    revenue: Decimal
+    average_check: Decimal
+    top_services: pd.DataFrame
+
+
+def get_day_summary(day: date, *, session: Session) -> DaySummary:
+    """One calendar day: visits, patients, revenue and the services that earned most."""
+    _require_date(day, "day")
+    has_service = select(1).where(visit_services.c.visit_id == visits.c.id).exists()
+    count, with_services, patients, revenue = session.execute(
+        select(func.count(), func.count().filter(has_service), func.count(func.distinct(visits.c.patient_id)),
+               func.coalesce(func.sum(visits.c.total_amount), ZERO))
+        .where(visits.c.visit_date == day)
+    ).one()
+    revenue = Decimal(revenue).quantize(KOPECK)
+    return {
+        "visits": count,
+        "patients": patients,
+        "revenue": revenue,
+        "average_check": _mean(revenue, with_services),
+        "top_services": _top_services(day, day, session),
+    }
+
+
 def get_month_direction(start: date, end: date, *, session: Session) -> pd.DataFrame:
     """Service revenue per month and category (float roubles, chart only).
 

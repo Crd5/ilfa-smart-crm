@@ -5,7 +5,7 @@ from unittest import TestCase
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
-from src.analytics import get_dashboard, get_segments
+from src.analytics import get_dashboard, get_day_summary, get_segments
 
 
 class AnalyticsTest(TestCase):
@@ -196,3 +196,22 @@ class AnalyticsTest(TestCase):
             "patient_id", "last_visit", "recency_days", "frequency", "monetary", "segment",
             "is_regular", "is_high_value", "is_one_time", "is_inactive",
         ])
+
+    def test_day_summary_counts_one_day_and_ranks_its_services(self):
+        self.session.execute(text("INSERT INTO services VALUES (1, 'Alpha'), (2, 'Beta')"))
+        self.add_visit(1, 1, "2026-03-02", (1, 1, "100.00"), (2, 2, "300.00"))
+        self.add_visit(2, 1, "2026-03-02", (1, 1, "150.00"))
+        self.add_visit(3, 2, "2026-03-02", total_amount="0.00")
+        self.add_visit(4, 3, "2026-03-03", (2, 1, "999.00"))
+
+        summary = get_day_summary(date(2026, 3, 2), session=self.session)
+        self.assertEqual((summary["visits"], summary["patients"]), (3, 2))
+        self.assertEqual(summary["revenue"], Decimal("550.00"))
+        self.assertEqual(summary["average_check"], Decimal("275.00"))
+        self.assertEqual(summary["top_services"]["service_name"].tolist(), ["Beta", "Alpha"])
+        self.assertEqual(summary["top_services"]["revenue"].tolist(), [Decimal("300.00"), Decimal("250.00")])
+
+    def test_day_summary_of_an_empty_day_is_zero(self):
+        summary = get_day_summary(date(2026, 3, 2), session=self.session)
+        self.assertEqual((summary["visits"], summary["revenue"]), (0, Decimal("0.00")))
+        self.assertTrue(summary["top_services"].empty)
