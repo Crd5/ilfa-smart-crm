@@ -3,6 +3,7 @@ Styles live in static/style.css (page) and static/<component>.css (components)."
 
 from datetime import date
 from html import escape
+from urllib.parse import quote
 from pathlib import Path
 
 import altair as alt
@@ -162,20 +163,29 @@ def month_label(day) -> str:
     return f"{MONTHS[day.month - 1]} {day:%y}"
 
 
+def trend(monthly: pd.DataFrame, column: str) -> dict:
+    """Sparkline values and the change of the last month against the one before, for kpis()."""
+    values = [float(v) for v in monthly.sort_values("month")[column].fillna(0)]
+    delta = (values[-1] / values[-2] - 1) if len(values) > 1 and values[-2] else None
+    return {"spark": values, "delta": delta}
+
+
 # Small HTML pieces
 
 def _spark(values: list[float], color: str = "#3346D3") -> str:
+    """A tiny SVG line as a CSS background: st.html strips inline <svg> and data-URI images."""
     if len(values) < 2:
         return ""
     low, high = min(values), max(values)
     span = (high - low) or 1
-    step = 100 / (len(values) - 1)
-    points = " ".join(f"{i * step:.1f},{26 - (v - low) / span * 24:.1f}" for i, v in enumerate(values))
+    step = 200 / (len(values) - 1)
+    points = " ".join(f"{i * step:.1f},{30 - (v - low) / span * 26:.1f}" for i, v in enumerate(values))
     last_x, last_y = points.split(" ")[-1].split(",")
-    return (f'<svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true">'
-            f'<polyline points="0,28 {points} 100,28" fill="{color}" fill-opacity=".08" stroke="none"/>'
-            f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>'
-            f'<circle cx="{last_x}" cy="{last_y}" r="2.2" fill="{color}" vector-effect="non-scaling-stroke"/></svg>')
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -3 206 38">'
+           f'<polygon points="0,34 {points} 200,34" fill="{color}" fill-opacity=".09"/>'
+           f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2" stroke-linejoin="round"/>'
+           f'<circle cx="{last_x}" cy="{last_y}" r="3.2" fill="{color}"/></svg>')
+    return f'<i class="spark" aria-hidden="true" style="background-image:url(&quot;data:image/svg+xml;utf8,{quote(svg)}&quot;)"></i>'
 
 
 def kpis(items: list[dict]) -> None:

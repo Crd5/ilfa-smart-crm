@@ -6,3 +6,4 @@ xlrd>=2,<3
 streamlit>=1.68,<1.69
 altair>=6,<7
 numpy>=2,<3
+plotly>=6,<7

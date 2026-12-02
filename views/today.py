@@ -26,15 +26,19 @@ ui.hero(
 
 first, last = ui.archive_range() or (day, day)
 end = max(first, min(day, last))  # every number on the screen uses the same analysis date
-kpis = ui.dashboard(first, end)["kpis"]
+dash = ui.dashboard(first, end)
+kpis, monthly = dash["kpis"], dash["monthly"]
 inactive = int(ui.segments(day)["is_inactive"].sum())
 ui.kpis([
     {"value": ui.money(kpis["revenue"], short=True), "label": "выручка за год" if end == last else f"выручка по {end:%d.%m.%Y}",
-     "hint": "Сумма всех визитов в архиве до даты анализа. Меняется вместе с датой."},
+     "hint": "Сумма всех визитов в архиве до даты анализа. Линия: выручка по месяцам, процент: последний месяц к предыдущему.",
+     **ui.trend(monthly, "revenue")},
     {"value": ui.number(kpis["patient_count"]), "label": "пациентов",
-     "hint": "Уникальные пары «фамилия + имя» с хотя бы одним визитом."},
+     "hint": "Уникальные пары «фамилия + имя» с хотя бы одним визитом. Линия: пациенты с визитом в каждом месяце.",
+     **ui.trend(monthly, "patient_count")},
     {"value": ui.money(kpis["average_check"]), "label": "средний чек",
-     "hint": "Выручка, делённая на число визитов с услугами."},
+     "hint": "Выручка, делённая на число визитов с услугами. Линия: средний чек по месяцам.",
+     **ui.trend(monthly, "average_check")},
     {"value": ui.number(inactive), "label": "не были полгода",
      "hint": "Последний визит 180 дней назад и раньше. Им предлагаем вернуться."},
 ])

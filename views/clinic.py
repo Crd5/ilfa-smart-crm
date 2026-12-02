@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from src import ui
+from src.analytics import NO_RETURN
 from src.personalization import display_service
 
 
@@ -28,11 +29,13 @@ kpis = data["kpis"]
 ui.anchor("clinic-kpi")
 ui.kpis([
     {"value": ui.money(kpis["revenue"], short=True), "label": f"выручка с {first:%d.%m.%Y} по {end:%d.%m.%Y}",
-     "hint": "Сумма визитов за период из XLS, с учётом скидок."},
+     "hint": "Сумма визитов за период из XLS, с учётом скидок. Процент: последний месяц к предыдущему.",
+     **ui.trend(data["monthly"], "revenue")},
     {"value": ui.number(kpis["visit_count"]), "label": f"визитов, с услугами {ui.number(kpis['visits_with_services'])}",
-     "hint": "Одна XLS-карточка = один визит. В части визитов услуг нет (консультации, отмены)."},
+     "hint": "Одна XLS-карточка = один визит. В части визитов услуг нет (консультации, отмены).",
+     **ui.trend(data["monthly"], "visit_count")},
     {"value": ui.money(kpis["average_check"]), "label": "средний чек визита с услугами",
-     "hint": "Выручка, делённая на число визитов с услугами."},
+     "hint": "Выручка, делённая на число визитов с услугами.", **ui.trend(data["monthly"], "average_check")},
     {"value": ui.money(kpis["historical_ltv"]), "label": "выручка на пациента (LTV)",
      "hint": "Вся выручка за период, делённая на число пациентов."},
 ])
@@ -164,6 +167,111 @@ with st.container(key="card_clinic_monthly"):
     st.altair_chart(bars.properties(height=240), width="stretch")
     peak_text = f"{peak[field]:.1f} млн ₽".replace(".", ",") if field == "revenue" else f"{int(peak[field])} визитов"
     st.html(f'<p class="note">Пик: <b>{peak["label"]}</b>, {peak_text}. Тёмный столбец: лучший месяц.</p>')
+
+# Retention, treatment paths and the visit calendar
+ui.anchor("clinic-retention")
+cohort_box, flow_box = st.columns([1, 1.15], gap="medium")
+with cohort_box, st.container(key="card_clinic_cohorts"):
+    ui.panel_head("Удержание по когортам", "доля пациентов, вернувшихся через N месяцев")
+    cohort = ui.cohorts(end)
+    if cohort.empty:
+        ui.mascot_status("think", "Для когорт пока мало визитов.")
+    else:
+        cohort = cohort.assign(label=[ui.month_label(c) for c in pd.to_datetime(cohort["cohort"])],
+                               share=cohort["share"].astype(float))
+        order = list(dict.fromkeys(cohort.sort_values("cohort")["label"]))
+        base = alt.Chart(cohort).encode(
+            x=alt.X("months_since:O", title="месяцев после первого визита", axis=alt.Axis(labelAngle=0)),
+            y=alt.Y("label:O", title=None, sort=order),
+        )
+        heat = base.mark_rect(cornerRadius=2, stroke="#FFFFFF", strokeWidth=1.5).encode(
+            color=alt.Color("share:Q", legend=None, scale=alt.Scale(range=["#EEF1FD", "#2536B8"], domain=[0, 0.6], clamp=True)),
+            tooltip=[alt.Tooltip("label:O", title="Когорта"), alt.Tooltip("months_since:O", title="Месяцев спустя"),
+                     alt.Tooltip("patients:Q", title="Пациентов"), alt.Tooltip("share:Q", title="Доля", format=".0%")],
+        )
+        text = base.mark_text(fontSize=10).encode(
+            text=alt.Text("share:Q", format=".0%"),
+            color=alt.condition("datum.share > 0.33", alt.value("#FFFFFF"), alt.value("#48526E")),
+        )
+        st.altair_chart((heat + text).properties(height=330), width="stretch")
+        st.html('<p class="note">Строка: месяц первого визита. Столбец 0 всегда 100%, дальше видно, сколько пациентов '
+                'возвращаются через месяц, два и так далее.</p>')
+
+with flow_box, st.container(key="card_clinic_flows"):
+    ui.panel_head("Пути лечения", "направление первого визита → следующего")
+    flows = ui.treatment_flows(end)
+    if flows.empty:
+        ui.mascot_status("think", "Для путей лечения пока мало визитов.")
+    else:
+        import plotly.graph_objects as go
+
+        flows = flows.assign(patients=flows["patients"].astype(int))
+        keep = list(flows.groupby("source")["patients"].sum().sort_values(ascending=False).head(6).index)
+        flows = flows.assign(
+            source=flows["source"].where(flows["source"].isin(keep), "Другое"),
+            target=flows["target"].where(flows["target"].isin(keep + [NO_RETURN]), "Другое"),
+        ).groupby(["source", "target"], as_index=False)["patients"].sum()
+        flows = flows[flows["patients"] >= 5]
+        names = keep + ["Другое"]
+        color = {name: ui.SERIES[i % len(ui.SERIES)] for i, name in enumerate(names)}
+        color[NO_RETURN] = "#C5CCDA"
+        left = [n for n in names if n in set(flows["source"])]
+        right = [n for n in names + [NO_RETURN] if n in set(flows["target"])]
+        labels = left + right
+        index_left = {n: i for i, n in enumerate(left)}
+        index_right = {n: len(left) + i for i, n in enumerate(right)}
+
+        def rgba(hex_color: str, alpha: float) -> str:
+            r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+            return f"rgba({r},{g},{b},{alpha})"
+
+        figure = go.Figure(go.Sankey(
+            arrangement="snap",
+            node={"label": labels, "pad": 14, "thickness": 14, "line": {"width": 0},
+                  "color": [color[n] for n in labels],
+                  "hovertemplate": "%{label}: %{value} пациентов<extra></extra>"},
+            link={"source": [index_left[s] for s in flows["source"]], "target": [index_right[t] for t in flows["target"]],
+                  "value": flows["patients"].tolist(),
+                  "color": [rgba(color[t] if t == NO_RETURN else color[s], 0.32) for s, t in zip(flows["source"], flows["target"])],
+                  "hovertemplate": "%{source.label} → %{target.label}: %{value} пациентов<extra></extra>"},
+        ))
+        figure.update_layout(height=360, margin={"l": 4, "r": 4, "t": 8, "b": 8}, paper_bgcolor="rgba(0,0,0,0)",
+                             font={"family": "Onest, sans-serif", "size": 12, "color": "#10162B"},
+                             hoverlabel={"bgcolor": "#FFFFFF", "font": {"family": "Onest, sans-serif"}})
+        st.plotly_chart(figure, width="stretch", config={"displayModeBar": False})
+        lost = int(flows.loc[flows["target"] == NO_RETURN, "patients"].sum())
+        st.html(f'<p class="note">Слева направление первого визита, справа следующего. <b>{ui.number(lost)}</b> '
+                f'{ui.plural(lost, "пациент", "пациента", "пациентов")} не вернулись после первого визита: это аудитория для «Кампании».</p>')
+
+with st.container(key="card_clinic_calendar"):
+    daily = ui.daily_visits(max(first, end - pd.Timedelta(days=364)), end)
+    ui.panel_head("Календарь визитов", f"визитов в день, {ui.number(int(daily['visits'].sum()))} за 12 месяцев")
+    if not daily.empty:
+        days = pd.to_datetime(daily["day"])
+        start_monday = days.min() - pd.Timedelta(days=days.min().weekday())
+        daily = daily.assign(
+            week_start=start_monday + pd.to_timedelta((days - start_monday).dt.days // 7 * 7, unit="D"),
+            weekday=days.dt.weekday, date=days, revenue=daily["revenue"].astype(float),
+        )
+        daily["week_end"] = daily["week_start"] + pd.Timedelta(days=7)
+        weekdays = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]
+        daily["wd"] = daily["weekday"].map(dict(enumerate(weekdays)))
+        months = str(ui.MONTHS).replace("'", '"')
+        calendar = alt.Chart(daily).mark_rect(cornerRadius=2, stroke="#FFFFFF", strokeWidth=1.5).encode(
+            x=alt.X("week_start:T", title=None, axis=alt.Axis(labelExpr=f"{months}[month(datum.value)]", tickCount="month",
+                                                                  grid=False, domain=False, ticks=False)),
+            x2="week_end:T",
+            y=alt.Y("wd:O", title=None, sort=weekdays, axis=alt.Axis(domain=False, ticks=False)),
+            color=alt.Color("visits:Q", title="визитов", scale=alt.Scale(range=["#EEF1FD", "#2536B8"]),
+                            legend=alt.Legend(orient="bottom", gradientLength=160, titleOrient="left")),
+            tooltip=[alt.Tooltip("date:T", title="День", format="%d.%m.%Y"), alt.Tooltip("visits:Q", title="Визитов"),
+                     alt.Tooltip("revenue:Q", title="Выручка, ₽", format=",.0f")],
+        )
+        st.altair_chart(calendar.properties(height=210), width="stretch")
+        busiest = daily.groupby("wd")["visits"].mean().reindex(weekdays)
+        st.html(f'<p class="note">Самый загруженный день недели: <b>{busiest.idxmax()}</b>, '
+                f'в среднем {busiest.max():.1f} визита. Пустые клетки: выходные и дни без приёма.</p>'.replace(".", ",", 1)
+                if busiest.notna().any() else "")
 
 ui.anchor("clinic-services")
 left, right = st.columns([1, 1.15], gap="medium")
