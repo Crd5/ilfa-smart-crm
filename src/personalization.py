@@ -215,12 +215,15 @@ def get_recommendations(
     session: Session,
     service_rules: Mapping[int, ServiceRule] | None = None,
     signals: Mapping[int, str] | None = None,
+    care: Mapping[int, "_Recommendation"] | None = None,
 ) -> pd.DataFrame:
     """Return the highest priority applicable suggestion per patient as of a date.
 
     Without service mappings only the inactive-patient rule is available.
     `signals` maps a patient to the reason why treatment looks unfinished
-    (comments, paused orthodontics). The session is owned by the caller.
+    (comments, paused orthodontics). `care` maps a patient to a periodic care
+    reason (see care_recommendations); it wins only over lower priorities.
+    The session is owned by the caller.
     """
     segments = get_segments(as_of, session=session)
     history = defaultdict(list)
@@ -256,6 +259,9 @@ def get_recommendations(
                 priority=90,
                 requires_review=True,
             )
+        extra = (care or {}).get(segment.patient_id)
+        if extra and (recommendation is None or recommendation.priority < extra.priority):
+            recommendation = extra
         if recommendation is not None:
             suggestions.append({
                 "patient_id": segment.patient_id,
@@ -410,6 +416,81 @@ STAGE_SIGNALS = {
 }
 
 
+RULE_LABELS = {
+    "stage_review": "Открытый этап лечения",
+    "unfinished": "Лечение не завершено",
+    "implant_hygiene": "Гигиена после импланта",
+    "treatment_control": "Контроль после лечения",
+    "kids_checkup": "Детский осмотр раз в полгода",
+    "hygiene_only": "Только гигиена",
+    "hygiene_recall": "Профгигиена раз в полгода",
+    "one_visit": "Пришли один раз",
+    "inactive": "Давно не были",
+}
+ONE_VISIT_DAYS = (60, 365)
+KIDS_CHECKUP_DAYS = 150
+HYGIENE_RECALL_DAYS = 180
+CONTROL_DAYS = (182, 365)
+CONTROL_FOLLOW_UP_DAYS = 30  # visits right after the treatment are part of it, not the control
+
+
+def care_recommendations(history: pd.DataFrame, as_of: date) -> dict[int, _Recommendation]:
+    """Patient -> the highest priority periodic care reason: control, kids, hygiene, one visit."""
+    lower = history["service"].str.lower()
+    controlled = (history["category"] == "Эндодонтия") | (
+        lower.str.contains(PERMANENT_CROWN) & ~lower.str.contains(TEMPORARY)) | (
+        lower.str.contains(IMPLANT_CROWN) & ~lower.str.contains(TEMPORARY))
+    result = {}
+    for patient_id, visits in history.groupby("patient_id", sort=False):
+        last_visit = visits["visit_date"].max()
+        days = (as_of - last_visit).days
+        visit_count = visits["visit_id"].nunique()
+        treated = visits.loc[controlled.loc[visits.index], "visit_date"]
+        hygiene = visits.loc[visits["category"] == "Гигиена", "visit_date"]
+
+        if len(treated):
+            treated_on = treated.max()
+            since = (as_of - treated_on).days
+            if CONTROL_DAYS[0] <= since <= CONTROL_DAYS[1] and (last_visit - treated_on).days <= CONTROL_FOLLOW_UP_DAYS:
+                result[patient_id] = _Recommendation(
+                    rule="treatment_control",
+                    reason=f"Лечение каналов или коронка {treated_on:%d.%m.%Y}, контрольного визита после не было.",
+                    offer="Пригласить на контрольный снимок и осмотр",
+                    message="Здравствуйте! Прошло около полугода после лечения. Чтобы убедиться, что всё в порядке, "
+                            "врач рекомендует контрольный снимок и короткий осмотр. Подобрать удобное время?",
+                    priority=70,
+                )
+                continue
+        if (visits["category"] == "Детская стоматология").any() and days >= KIDS_CHECKUP_DAYS:
+            result[patient_id] = _Recommendation(
+                rule="kids_checkup",
+                reason=f"Ребёнок лечился у нас, последний визит {last_visit:%d.%m.%Y}. Детям осмотр нужен раз в полгода.",
+                offer="Пригласить ребёнка на плановый осмотр",
+                message="Здравствуйте! Пора на плановый детский осмотр: зубы у детей меняются быстро, "
+                        "и раз в полгода врач проверяет, всё ли идёт как надо. Подобрать время после школы?",
+                priority=65,
+            )
+        elif visit_count >= 2 and len(hygiene) and (as_of - hygiene.max()).days >= HYGIENE_RECALL_DAYS:
+            result[patient_id] = _Recommendation(
+                rule="hygiene_recall",
+                reason=f"Регулярный пациент, последняя профгигиена {hygiene.max():%d.%m.%Y}. Рекомендуем раз в полгода.",
+                offer="Пригласить на профессиональную гигиену",
+                message="Здравствуйте! С последней профессиональной гигиены прошло больше полугода. "
+                        "Она помогает сохранить здоровье дёсен и результат лечения. Подобрать удобное время?",
+                priority=55,
+            )
+        elif visit_count == 1 and ONE_VISIT_DAYS[0] <= days <= ONE_VISIT_DAYS[1]:
+            result[patient_id] = _Recommendation(
+                rule="one_visit",
+                reason=f"Был один визит {last_visit:%d.%m.%Y}, больше не приходил.",
+                offer="Мягко пригласить на осмотр",
+                message="Здравствуйте! Вы были у нас недавно, и нам важно, как вы себя чувствуете. "
+                        "Если захотите провести осмотр или задать вопрос врачу, поможем подобрать время.",
+                priority=50,
+            )
+    return result
+
+
 def get_offers(as_of: date, *, session: Session) -> pd.DataFrame:
     """Recommendations with tone, ready message and expected payment per patient."""
     history = load_history(as_of, session=session)
@@ -420,6 +501,7 @@ def get_offers(as_of: date, *, session: Session) -> pd.DataFrame:
         session=session,
         service_rules=service_rules(names),
         signals={patient_id: reason for patient_id, (_, reason, _) in signals.items()},
+        care=care_recommendations(history[history["patient_id"].notna()], as_of),
     )
     categories = history.groupby("patient_id")["category"].agg(set)
     offers["tone"] = offers["patient_id"].map(lambda pid: tone(categories.get(pid, set())))

@@ -6,8 +6,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from src.personalization import (
-    ServiceRule, category, display_service, doctor_alias, extra_payment, get_offers, get_recommendations, open_stages,
-    service_rules, stage_prices, tone, unfinished_signals,
+    RULE_LABELS, ServiceRule, care_recommendations, category, display_service, doctor_alias, extra_payment,
+    get_offers, get_recommendations, open_stages, service_rules, stage_prices, tone, unfinished_signals,
 )
 from tests.support import PostgresTestCase
 
@@ -297,3 +297,33 @@ class OffersDatabaseTest(PostgresTestCase):
                 row = offers.loc[self.patient(key)]
                 self.assertEqual((row["signal"], row["expected_payment"]), (signal, amount))
         self.assertEqual(len(set(offers["expected_payment"]) - {0}), 5)
+
+
+class CareRecommendationsTest(TestCase):
+    def test_periodic_care_reasons(self):
+        as_of = date(2026, 9, 30)
+        frame = history(
+            # One visit 100 days ago, and one visit too recent to bother.
+            (1, 1, date(2026, 6, 22), "", "Консультация", 1500),
+            (2, 2, date(2026, 9, 1), "", "Консультация", 1500),
+            # Child, last visit 160 days ago.
+            (3, 3, date(2026, 4, 23), "", "Лечение кариеса молочного зуба", 8000),
+            (3, 4, date(2026, 4, 30), "", "Лечение кариеса молочного зуба", 8000),
+            # Regular patient, hygiene 200 days ago, a later visit without hygiene.
+            (4, 5, date(2026, 3, 14), "", "Профессиональная гигиена полости рта", 4000),
+            (4, 6, date(2026, 8, 1), "", "Консультация", 1500),
+            # Crown 8 months ago, the fixation visit a week later, nothing since.
+            (5, 7, date(2026, 1, 30), "", "Коронка из диоксид-циркония( метод окрашивания)", 50000),
+            (5, 8, date(2026, 2, 6), "", "Фиксация коронки цементная", 2500),
+            # Root canal 8 months ago, but the patient came back afterwards: no control reminder.
+            (6, 9, date(2026, 1, 30), "", "Пломбирование корневого канала горячей гуттаперчей", 8400),
+            (6, 10, date(2026, 6, 1), "", "Консультация", 1500),
+        )
+        care = care_recommendations(frame, as_of)
+        self.assertEqual({pid: rec.rule for pid, rec in care.items()}, {
+            1: "one_visit", 3: "kids_checkup", 4: "hygiene_recall", 5: "treatment_control",
+        })
+        self.assertTrue(all(rec.message and rec.rule in RULE_LABELS for rec in care.values()))
+        priorities = [care[pid].priority for pid in (5, 3, 4, 1)]
+        self.assertEqual(priorities, sorted(priorities, reverse=True))
+        self.assertLess(max(priorities), 80)
