@@ -1,6 +1,8 @@
 """Shared pieces of the Streamlit interface: shell, labels, formatting, cached data and component mounts.
 Styles live in static/style.css (page) and static/<component>.css (components)."""
 
+import functools
+import threading
 from datetime import date
 from html import escape
 from urllib.parse import quote
@@ -48,13 +50,26 @@ RULE_COLORS = {"stage_review": "#3346D3", "unfinished": "#D9534F", "implant_hygi
 TONE_LABELS = TONES
 MONTHS = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
 
-ROLES = {
-    "admin": ("Администратор", "views/today.py", "АД"),
-    "marketer": ("Маркетолог", "views/campaign.py", "МК"),
-    "chief": ("Главврач", "views/clinic.py", "ГВ"),
+PAGES = {
+    "views/today.py": ("Сегодня", ":material/call:"),
+    "views/clinic.py": ("Клиника", ":material/monitoring:"),
+    "views/patient.py": ("Пациент", ":material/person:"),
+    "views/campaign.py": ("Рассылка", ":material/campaign:"),
+    "views/import_report.py": ("Импорт", ":material/upload_file:"),
 }
+# Role: name, start screen, screens in the menu, what the role is for. Other screens are not registered at all.
+ROLES = {
+    "demo": ("Демо", "views/today.py", list(PAGES), "Все экраны, чтобы пройти сценарий целиком"),
+    "admin": ("Администратор", "views/today.py", ["views/today.py", "views/patient.py"], "Звонки и карточка пациента"),
+    "marketer": ("Маркетолог", "views/campaign.py", ["views/campaign.py", "views/clinic.py", "views/patient.py"],
+                 "Рассылки, сегменты и карточка пациента"),
+    "chief": ("Главврач", "views/clinic.py", ["views/clinic.py", "views/patient.py", "views/import_report.py"],
+              "Аналитика клиники, пациенты и загрузка данных"),
+}
+CACHE = {"show_spinner": False, "ttl": "12h", "max_entries": 16}  # data changes only on import, which clears it
 
 
+@functools.cache
 def _css(name: str) -> str:
     return (STATIC / name).read_text(encoding="utf-8")
 
@@ -85,30 +100,38 @@ def _altair_theme():
 # Shell
 
 def role() -> str:
-    return st.session_state.get("role", "admin")
+    """The role lives in the session and in the address (?role=...), so a reload or a shared link keeps it."""
+    if "role" not in st.session_state:
+        key = st.query_params.get("role", "demo")
+        st.session_state["role"] = key if key in ROLES else "demo"
+    return st.session_state["role"]
 
 
-def sidebar() -> None:
-    """Date of analysis on top, the user block with the role switcher at the bottom of the menu."""
-    with st.sidebar:
-        with st.container(key="side_date"):
-            st.html('<p class="side-label">Дата анализа</p>')
+def keep_role_in_url() -> None:
+    if role() == "demo":
+        st.query_params.pop("role", None)
+    elif st.query_params.get("role") != role():
+        st.query_params["role"] = role()
+
+
+def topbar() -> None:
+    """Right side of the top bar: one control that shows the role and the analysis date and opens the settings."""
+    name, _, pages, _ = ROLES[role()]
+    with st.container(key="topbar"):
+        with st.popover(f"{name} _· {as_of():%d.%m.%Y}_", icon=":material/badge:"):
+            st.radio("Роль", list(ROLES), index=list(ROLES).index(role()), key="role_input",
+                     format_func=lambda key: ROLES[key][0], captions=[ROLES[key][3] for key in ROLES],
+                     on_change=_switch_role)
+            st.caption("В меню только экраны роли, смена роли открывает её стартовый экран.")
             # A separate widget key keeps the chosen date when the user switches pages.
-            st.date_input("Дата анализа", value=as_of(), key="as_of_input", format="DD.MM.YYYY",
-                          label_visibility="collapsed",
+            st.session_state.setdefault("as_of_input", as_of())
+            st.date_input("Дата анализа", key="as_of_input", format="DD.MM.YYYY",
                           on_change=lambda: st.session_state.update(as_of=st.session_state.as_of_input))
             st.caption("Архив до 30.09.2026. Дата позже покажет, кому пора напомнить о визите.")
-        with st.container(key="side_user"):
-            name, _, initials = ROLES[role()]
-            st.html(f'<div class="who"><i aria-hidden="true">{initials}</i><div><b>{name}</b>'
-                    f'<span>Клиника «Ильфа»</span></div></div>')
-            st.selectbox("Роль", list(ROLES), index=list(ROLES).index(role()), key="role_input",
-                         format_func=lambda key: ROLES[key][0], on_change=_switch_role,
-                         help="Роль меняет стартовый экран. Все экраны доступны всем.")
-            with st.popover("Сбросить демо", icon=":material/restart_alt:", width="stretch"):
-                st.caption("Удалит все сохранённые результаты звонков, чтобы пройти сценарий заново. "
-                           "Данные пациентов не меняются.")
-                if st.button("Удалить результаты звонков", type="primary", width="stretch"):
+            if "views/today.py" in pages:
+                if st.button("Сбросить демо", icon=":material/restart_alt:", width="stretch",
+                             help="Удалит сохранённые результаты звонков, чтобы пройти сценарий заново. "
+                                  "Данные пациентов не меняются."):
                     removed = reset_demo()
                     st.session_state.pop("saved_at", None)
                     for key in [key for key in st.session_state if str(key).startswith("call_")]:
@@ -227,65 +250,85 @@ def anchor(name: str) -> None:
 
 # Cached data. The cache is cleared after a new import.
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def archive_range() -> tuple[date, date] | None:
     with Session(get_engine()) as session:
         first, last = session.execute(select(func.min(Visit.visit_date), func.max(Visit.visit_date))).one()
     return (first, last) if first else None
 
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def dashboard(start: date, end: date) -> dict:
     with Session(get_engine()) as session:
         return get_dashboard(start, end, session=session)
 
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def segments(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         return get_segments(day, session=session)
 
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def offers(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         return get_offers(day, session=session)
 
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def history(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         return load_history(day, session=session)
 
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def patient_names() -> pd.DataFrame:
     with Session(get_engine()) as session:
         return display_names(session=session)
 
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def month_direction(start: date, end: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         return get_month_direction(start, end, session=session)
 
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def cohorts(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         return get_cohorts(day, session=session)
 
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def treatment_flows(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         return get_treatment_flows(day, session=session)
 
 
-@st.cache_data(show_spinner=False, ttl="10m")
+@st.cache_data(**CACHE)
 def daily_visits(start: date, end: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
         return get_daily_visits(start, end, session=session)
+
+
+@st.cache_resource(show_spinner=False)
+def warm_up() -> threading.Thread:
+    """Once per server: compute the shared heavy tables in the background, so the first visitor
+    who opens another screen does not wait for them. Values land in the same st.cache_data entries."""
+    def work():
+        try:
+            day = ARCHIVE_END
+            first, last = archive_range() or (day, day)
+            end = max(first, min(day, last))
+            for job in (lambda: offers(day), lambda: segments(day), lambda: dashboard(first, end),
+                        lambda: history(end), lambda: history(day), patient_names, lambda: month_direction(first, end),
+                        lambda: cohorts(end), lambda: treatment_flows(end), lambda: daily_visits(first, end)):
+                job()
+        except Exception:  # a cold page computes the same values itself
+            pass
+    thread = threading.Thread(target=work, name="ilfa-warm-up", daemon=True)
+    thread.start()
+    return thread
 
 
 # Call results live in the database (not cached: every user sees fresh state).
@@ -325,8 +368,10 @@ def import_runs() -> list[ImportRun]:
         return session.scalars(select(ImportRun).order_by(ImportRun.id.desc())).all()
 
 
-def open_patient(patient_id: int) -> None:
+def open_patient(patient_id: int, source: str | None = None) -> None:
+    """source: a short note on the patient screen about where the card was opened from."""
     st.session_state["patient_id"] = int(patient_id)
+    st.session_state["patient_source"] = source
     st.switch_page("views/patient.py")
 
 

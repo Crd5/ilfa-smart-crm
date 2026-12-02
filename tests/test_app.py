@@ -58,3 +58,25 @@ class AppSmokeTest(unittest.TestCase):
             with self.subTest(page=page):
                 app.switch_page(page).run()
                 self.assertFalse(app.exception, [e.value for e in app.exception])
+
+    def test_roles_register_only_their_screens(self):
+        from src import ui
+
+        def title(app):
+            heads = [element.value for element in app.html if "page-head" in element.value]
+            return heads[0].split("<h1>")[1].split("</h1>")[0] if heads else None
+
+        for role, (_, start, screens, _) in ui.ROLES.items():
+            app = AppTest.from_file("../app.py", default_timeout=60)
+            app.session_state["role"] = role
+            app.run()
+            with self.subTest(role=role):
+                self.assertFalse(app.exception, [e.value for e in app.exception])
+                self.assertEqual(title(app), ui.PAGES[start][0])
+                for page in screens:
+                    app.switch_page(page).run()
+                    self.assertFalse(app.exception, [e.value for e in app.exception])
+                    self.assertEqual(title(app), ui.PAGES[page][0])
+                for page in set(PAGES) - set(screens):  # foreign screens are not registered at all
+                    with self.assertRaises(ValueError):
+                        app.switch_page(page)

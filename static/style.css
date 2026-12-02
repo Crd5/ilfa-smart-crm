@@ -21,7 +21,7 @@ a { text-underline-offset: .18em; }
 /* Shell */
 .stApp { background: var(--ground); }
 [data-testid="stHeader"] { background: transparent; }
-.block-container { padding-top: 2.4rem; padding-bottom: 5rem; max-width: 1320px; }
+.block-container { padding-top: 6rem; padding-bottom: 5rem; max-width: 1320px; }
 [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: 1.25rem; }
 h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; color: var(--ink); }
 p, li { text-wrap: pretty; }
@@ -32,24 +32,31 @@ p, li { text-wrap: pretty; }
   height: 0; margin-bottom: -1.25rem; }
 [id^="sec-"] { display: block; scroll-margin-top: 1rem; }
 
-/* Sidebar: white rail on the grey ground */
+/* Top bar: logo, screen tabs, the role and date control on the right (the companion sits in the corner) */
+[data-testid="stHeader"] { background: var(--panel); box-shadow: 0 1px 0 var(--line); }
+/* Room for the role control, so Streamlit moves tabs that do not fit into its "more" menu. */
+[data-testid="stHeader"] [data-testid="stToolbar"] { padding-right: 17rem; }
+[data-testid="stTopNavLink"] { border-radius: 8px; }
+[data-testid="stTopNavLink"][aria-current="page"] { background: var(--cobalt-soft); }
+[data-testid="stTopNavLink"][aria-current="page"] span { color: var(--cobalt-ink); font-weight: 600; }
+/* Tabs that do not fit go under «Ещё» (Streamlit writes "N more"). */
+[data-testid="stTopNavSection"] [data-testid="stMarkdownContainer"] p { font-size: 0; }
+[data-testid="stTopNavSection"] [data-testid="stMarkdownContainer"] p::after { content: "Ещё"; font-size: .94rem; }
+.st-key-topbar { position: fixed; top: 12px; right: 76px; z-index: 1000001; width: auto !important; }
+.st-key-topbar button { min-height: 36px; padding: 0 .75rem; background: var(--panel); }
+.st-key-topbar button p { font-weight: 600; color: var(--ink); }
+[data-testid="stPopoverBody"] { max-width: min(22rem, calc(100vw - 1rem)) !important; }
+.st-key-topbar button em { font-style: normal; font-weight: 500; color: var(--ink-2); }
+/* Phone: Streamlit folds the tabs into a drawer; its toggle reads as a menu, not an arrow. */
+[data-testid="stExpandSidebarButton"] { border-radius: 10px; }
+[data-testid="stExpandSidebarButton"] span[data-testid="stIconMaterial"] { font-size: 0 !important; }
+[data-testid="stExpandSidebarButton"] span[data-testid="stIconMaterial"]::after { content: "menu"; font-size: 1.5rem; }
 [data-testid="stSidebar"] { background: var(--panel); box-shadow: 1px 0 0 var(--line); }
-[data-testid="stSidebarContent"] { display: flex; flex-direction: column; }
-[data-testid="stSidebarUserContent"] { flex: 1; display: flex; flex-direction: column; padding-bottom: 1.2rem; }
-[data-testid="stSidebarUserContent"] > div, [data-testid="stSidebarUserContent"] > div > [data-testid="stVerticalBlock"] {
-  flex: 1; display: flex; flex-direction: column; }
 [data-testid="stSidebarNav"] a { border-radius: 8px; }
 [data-testid="stSidebarNav"] a span { font-size: .94rem; }
 [data-testid="stSidebarNav"] a[aria-current="page"] { background: var(--cobalt-soft); }
 [data-testid="stSidebarNav"] a[aria-current="page"] span { color: var(--cobalt-ink); font-weight: 600; }
-.st-key-side_user { margin-top: auto; padding-top: 1rem; border-top: 1px solid var(--line); gap: .6rem; }
-.st-key-side_date { gap: .3rem; }
 .side-label { font-size: .78rem; color: var(--ink-3); margin: 0; }
-.who { display: flex; align-items: center; gap: .7rem; }
-.who i { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-style: normal;
-  font-weight: 650; font-size: .85rem; color: #FFFFFF; background: var(--cobalt); }
-.who b { display: block; font-size: .92rem; font-weight: 620; color: var(--ink); }
-.who span { font-size: .8rem; color: var(--ink-3); }
 
 /* Page head */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
@@ -219,7 +226,10 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
 }
 /* 390 */
 @media (max-width: 640px) {
-  .block-container { padding-top: 3.2rem; padding-left: 1rem; padding-right: 1rem; }
+  .st-key-topbar { right: 68px; }
+  [data-testid="stPopoverBody"] { max-width: min(22rem, calc(100vw - 1rem)) !important; }
+.st-key-topbar button em { display: none; }
+  .block-container { padding-top: 5.2rem; padding-left: 1rem; padding-right: 1rem; }
   .page-head h1 { font-size: 1.55rem; }
   [class*="st-key-card_"] { padding: 1rem; }
   .kpi { padding: .8rem .9rem; }
