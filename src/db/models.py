@@ -96,4 +96,6 @@ class CallResult(Base):
     patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
     outcome: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
+    # The patient's answer or the administrator's note, shown as dialog history.
+    message: Mapped[str | None] = mapped_column(Text)
     called_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
