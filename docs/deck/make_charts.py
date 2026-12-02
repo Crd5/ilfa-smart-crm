@@ -171,6 +171,12 @@ def main():
             "union all select 'no_lines', count(*) from visits v where not exists "
             "(select 1 from visit_services x where x.visit_id = v.id)")).all())
         facts_month = monthly(session)
+        # Pareto as on the "Clinic" screen: the smallest share of patients that brings 80% of revenue.
+        pareto = session.execute(text(
+            "with p as (select patient_id, greatest(sum(total_amount), 0) a from visits group by 1), "
+            "r as (select sum(a) over (order by a desc rows unbounded preceding) / sum(a) over () c, "
+            "row_number() over (order by a desc) n, count(*) over () t from p) "
+            "select min(n)::float / max(t) from r where c >= 0.8")).scalar()
     facts = {"visits": int(visits[0]), "revenue": float(visits[1]), **{k: int(v) for k, v in counts.items()}}
     lines = history[history["service"] != ""]
     by_cat = lines.groupby("category")["amount"].sum().astype(float)
@@ -181,6 +187,7 @@ def main():
     facts["tones"] = {k: int(v) for k, v in offers["tone"].value_counts().items()}
     facts["offers"] = int(len(offers))
     facts["monthly"] = facts_month
+    facts["pareto_share"] = round(float(pareto) * 100)
     facts["reasons"] = reasons(offers)
     facts["economics"] = economics(offers, segments)
     rfm_3d(segments)
