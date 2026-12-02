@@ -242,6 +242,9 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
   .pairs { gap: 1.2rem; }
 }
 
+.patient-from { margin: 0 0 -.4rem; font-size: .88rem; color: var(--ink-2); }
+.patient-from b { color: var(--cobalt-ink); font-weight: 600; }
+
 /* Patient dialog: the patient's answer on the right, the administrator's next line under it */
 .dialog { display: grid; gap: .5rem; }
 .dialog .said { justify-self: end; margin: 0; background: var(--ink); color: #FFFFFF; border-radius: 14px 14px 4px 14px;
