@@ -1,4 +1,5 @@
 from html import escape
+from os import environ
 
 import streamlit as st
 
@@ -6,6 +7,8 @@ from src import ui
 
 day = ui.as_of()
 ui.header("Сегодня", "Сколько денег ждут и кому звонить первым.")
+if environ.get("ILFA_SYNTHETIC_DEMO") == "1":
+    st.caption("Синтетические данные")
 
 ui.anchor("top")
 # On a cold cache the offers take seconds: placeholders keep the layout instead of a blank page.
