@@ -84,3 +84,16 @@ class ImportRun(Base):
     duplicates: Mapped[int]
     errors: Mapped[int]
     error_details: Mapped[str] = mapped_column(Text, default="[]")
+
+
+class CallResult(Base):
+    """Outcome of one outreach call, saved from the call list."""
+
+    __tablename__ = "call_results"
+    __table_args__ = (Index("ix_call_results_patient_called", "patient_id", "called_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
+    outcome: Mapped[str] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(Text)
+    called_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
