@@ -27,7 +27,7 @@ class DatabaseTests(unittest.TestCase):
         create_schema(self.connection)
         self.assertCountEqual(
             inspect(self.connection).get_table_names(schema=self.schema),
-            ["patients", "visits", "services", "doctors", "visit_services"],
+            ["patients", "visits", "services", "doctors", "visit_services", "import_runs"],
         )
 
     def test_demo_seed_can_be_run_twice_without_duplicates(self):

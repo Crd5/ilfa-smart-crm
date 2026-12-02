@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, Index, Numeric, String, Text
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -16,6 +16,7 @@ class Patient(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     full_name: Mapped[str] = mapped_column(Text, unique=True)
+    sex: Mapped[str | None] = mapped_column(Text)
 
     visits: Mapped[list[Visit]] = relationship(back_populates="patient")
 
@@ -43,13 +44,13 @@ class Visit(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
-    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("doctors.id"))
+    card_number: Mapped[int | None] = mapped_column(unique=True)
     visit_date: Mapped[date] = mapped_column(Date, index=True)
     source_file_hash: Mapped[str] = mapped_column(String(64), unique=True)
     total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    comment: Mapped[str | None] = mapped_column(Text)
 
     patient: Mapped[Patient] = relationship(back_populates="visits")
-    doctor: Mapped[Doctor | None] = relationship()
     service_lines: Mapped[list[VisitService]] = relationship(back_populates="visit")
 
 
@@ -60,9 +61,26 @@ class VisitService(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     visit_id: Mapped[int] = mapped_column(ForeignKey("visits.id"), index=True)
     service_id: Mapped[int] = mapped_column(ForeignKey("services.id"))
+    # The card lists a doctor per service line, and one visit can have several.
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("doctors.id"))
     quantity: Mapped[int]
     unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     line_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
 
     visit: Mapped[Visit] = relationship(back_populates="service_lines")
     service: Mapped[Service] = relationship()
+    doctor: Mapped[Doctor | None] = relationship()
+
+
+class ImportRun(Base):
+    """Summary of one archive import, shown on the import report page."""
+
+    __tablename__ = "import_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    files_total: Mapped[int]
+    imported: Mapped[int]
+    duplicates: Mapped[int]
+    errors: Mapped[int]
+    error_details: Mapped[str] = mapped_column(Text, default="[]")

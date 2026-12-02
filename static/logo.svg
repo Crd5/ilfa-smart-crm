@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="132" height="32" viewBox="0 0 132 32">
+  <defs>
+    <linearGradient id="enamel" x2=".7" y2="1">
+      <stop stop-color="#6275F5"/>
+      <stop offset="1" stop-color="#3346D3"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#enamel)" d="M5 4c3-2 6-1 9 0 3 1 6-2 10-1 5 1 6 6 4 11l-2 5c-1 3-1 9-4 10-3 1-4-3-5-7-.5-2-1-3-3-3s-2.5 1-3 3c-1 4-2 8-5 7-3-1-3-7-4-10l-2-5C-1 10 1 6 5 4Z" transform="translate(1)"/>
+  <path d="M5.5 12c0-3.5 2-5.5 5-5.5" fill="none" stroke="#FFF" stroke-width="1.8" stroke-linecap="round" opacity=".9"/>
+  <path d="M22 6.5c0 2 1 3 3 3-2 0-3 1-3 3 0-2-1-3-3-3 2 0 3-1 3-3Z" fill="#FFF"/>
+  <text x="39" y="22" font-family="Onest, sans-serif" font-size="19" font-weight="650" fill="#141A2E" letter-spacing="-.4">Ильфа</text>
+</svg>
