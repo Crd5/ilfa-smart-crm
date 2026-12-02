@@ -96,7 +96,7 @@ def rfm_payload(day) -> dict:
     monetary = segments["monetary"].astype(float)
     # Visits without services cost nothing; clipping at 1 000 ₽ keeps them from squashing the log scale.
     x, x_axis = axis(segments["recency_days"], "дней с последнего визита →", [0, 90, 180, 270, 365, 730, 1095, 1460], days_label)
-    y, y_axis = axis(monetary.clip(lower=1000), "потратил, ₽ ↑", [1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6, 3e6],
+    y, y_axis = axis(monetary.clip(lower=1000), "потрачено, ₽ ↑", [1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6, 3e6],
                      money_label, log=True)
     z, z_axis = axis(segments["frequency"], "визитов ↗", [1, 2, 3, 5, 10, 20, 50], lambda v: f"{v:g}", log=True, flip=True)
     jitter = (segments["patient_id"] * 2654435761 % 1000 / 1000 - 0.5) * 0.05  # spreads equal visit counts
