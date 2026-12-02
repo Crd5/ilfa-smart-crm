@@ -371,7 +371,7 @@ def s08_demo(prs):
 (Видео, около 60 секунд.)
 Открываем «Сегодня»: список звонков с причиной и суммой. Открываем карточку пациента: история, сигнал, готовый текст в нужном тоне. Ставим результат звонка, он сохраняется в базе.
 Дальше «Клиника» с 3D-облаком и «Импорт» с отчётом.
-Если видео не запустится, демо живое: {DEMO_URL}
+QR слева ведёт на живое демо, можно открыть с телефона прямо сейчас. Если видео не запустится, показываем сайт: {DEMO_URL}
 
 Вопросы жюри:
 - Сколько выдерживает облако? Прогоняли 10 параллельных браузерных сессий по всем экранам. Есть зеркало и локальный запуск.
@@ -384,8 +384,11 @@ def s08_demo(prs):
     shape(s, MSO_SHAPE.OVAL, vx + vw / 2 - 0.5, vy + vh / 2 - 0.5, 1.0, 1.0, fill=COBALT)
     tri = shape(s, MSO_SHAPE.ISOSCELES_TRIANGLE, vx + vw / 2 - 0.17, vy + vh / 2 - 0.25, 0.42, 0.5, fill=TEXT)
     tri.rotation = 90
-    picture(s, mascot("pointer"), X0, TOP - 0.1, fit=(3.4, 3.4), align="left", valign="top")
-    textbox(s, X0, TOP + 3.65, 3.6, 0.4, DEMO_URL.removeprefix("https://").rstrip("/"), size=LABEL, color=MUTED)
+    qr = 3.3  # large enough to scan from the back rows
+    picture(s, BUILD / "qr-demo.png", X0, vy, w=qr, h=qr)
+    textbox(s, X0, vy + qr + 0.3, qr + 0.3, 0.4, "Попробуйте сами", bold=True)
+    textbox(s, X0, vy + qr + 0.75, qr + 0.3, 0.4, DEMO_URL.removeprefix("https://").rstrip("/"), size=LABEL,
+            color=MUTED)
 
 
 def s09_quality(prs):
