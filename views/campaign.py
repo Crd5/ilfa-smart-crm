@@ -23,10 +23,13 @@ offers = offers.join(segments[["recency_days", "frequency", "monetary"]], on="pa
 
 ui.anchor("campaign-audience")
 with st.container(key="card_campaign_filters"):
-    st.subheader("Аудитория")
-    f1, f2, f3 = st.columns([1.4, 1, 1])
-    rules = f1.multiselect("Повод", list(ui.RULES), default=["inactive", "hygiene_only"], format_func=ui.RULES.get)
-    tones = f2.multiselect("Тон", list(ui.TONE_LABELS), default=list(ui.TONE_LABELS), format_func=ui.TONE_LABELS.get)
+    ui.panel_head("Аудитория", "повод, тон и давность визита")
+    # Pills wrap on a phone, multiselect chips got clipped there.
+    f1, f2, f3 = st.columns([1.6, 1, 1], gap="medium")
+    rules = f1.pills("Повод", list(ui.RULES), default=["inactive", "hygiene_only"], format_func=ui.RULES.get,
+                     selection_mode="multi")
+    tones = f2.pills("Тон", list(ui.TONE_LABELS), default=list(ui.TONE_LABELS), format_func=ui.TONE_LABELS.get,
+                     selection_mode="multi")
     min_days = f3.slider("Не приходили хотя бы, дней", 0, 360, 0, step=30)
 
 audience = offers[offers["rule"].isin(rules) & offers["tone"].isin(tones) & (offers["recency_days"] >= min_days)].copy()
@@ -34,12 +37,13 @@ audience["group"] = audience["patient_id"].map(lambda pid: "контроль" if
 test = audience[audience["group"] == "сообщение"]
 average_check = float((audience["monetary"].astype(float) / audience["frequency"]).median()) if len(audience) else 0.0
 
-ui.facts([
-    (ui.number(len(audience)), "подходят под условия", "people"),
-    (ui.number(len(test)), "получат сообщение", "phone", "80% аудитории. Состав группы постоянный: решает хеш номера пациента."),
-    (ui.number(len(audience) - len(test)), "в контрольной группе", "control",
-     "20% не получат сообщение. Через 30 дней сравним доли вернувшихся: разница и есть эффект."),
-    (ui.money(average_check), "медианный чек", "receipt", "Медиана среднего чека визита у пациентов аудитории."),
+ui.kpis([
+    {"value": ui.number(len(audience)), "label": "подходят под условия"},
+    {"value": ui.number(len(test)), "label": "получат сообщение",
+     "hint": "80% аудитории. Состав группы постоянный: решает хеш номера пациента."},
+    {"value": ui.number(len(audience) - len(test)), "label": "в контрольной группе",
+     "hint": "20% не получат сообщение. Через 30 дней сравним доли вернувшихся: разница и есть эффект."},
+    {"value": ui.money(average_check), "label": "медианный чек", "hint": "Медиана среднего чека визита у пациентов аудитории."},
 ])
 if audience.empty:
     ui.mascot_status("think", "Подходящих пациентов нет.", "Добавьте повод или сократите период без визитов.")
@@ -47,14 +51,15 @@ if audience.empty:
 
 ui.anchor("campaign-economy")
 with st.container(key="card_campaign_roi"):
-    st.subheader("Экономика")
-    st.html('<p class="note">Меняйте допущения: прогноз и график пересчитываются сразу.</p>')
+    ui.panel_head("Экономика", "меняйте допущения, прогноз пересчитывается сразу")
     # A click on the profit chart moves the forecast: apply the clicked point once, before the slider is drawn.
     clicked = (st.session_state.get("roi_curve") or {}).get("selection", {}).get("set") or []
     if clicked and clicked[0].get("uplift") != st.session_state.get("roi_applied"):
         st.session_state["roi_applied"] = clicked[0]["uplift"]
         st.session_state["uplift_pct"] = min(20.0, max(1.0, float(clicked[0]["uplift"])))
-    a1, a2, a3, a4 = st.columns(4, gap="medium")
+    pair_one, pair_two = st.columns(2, gap="medium")
+    a1, a2 = pair_one.columns(2, gap="medium")
+    a3, a4 = pair_two.columns(2, gap="medium")
     uplift = a1.slider("Прирост возврата, %", 1.0, 20.0, 5.0, 0.5, format="%.1f", key="uplift_pct",
                        help="На сколько больше пациентов вернётся, чем без сообщения. Осторожная оценка для одной рассылки: от 3 до 8%.") / 100
     check = a2.number_input("Чек вернувшегося, ₽", 1000, 200000, min(200000, max(1000, int(round(average_check, -2)))), 500,
@@ -68,10 +73,10 @@ with st.container(key="card_campaign_roi"):
     percent = f"{uplift:.1%}".replace(".", ",")
     summary, chart = st.columns([1, 1.15], gap="large", vertical_alignment="center")
     summary.html(f"""<div class="roi">
-        <div class="lead-number">+{ui.money(economy["revenue"], short=True)}</div>
+        <div class="lead">+{ui.money(economy["revenue"], short=True)}</div>
         <p class="lead-text">дополнительной выручки: вернутся около <b>{economy["returned"]:.0f}</b>
         {ui.plural(round(economy["returned"]), "пациент", "пациента", "пациентов")} из {ui.number(len(test))}.</p>
-        <div class="roi-pair"><div><b>{ui.money(economy["profit"])}</b><span>прибыль после затрат</span></div>
+        <div class="pairs"><div><b>{ui.money(economy["profit"])}</b><span>прибыль после затрат</span></div>
         <div><b>{roi}</b><span>ROI</span></div></div>
         <p class="formula">{ui.number(len(test))} × {percent} × {ui.money(check)} = {ui.money(economy["revenue"])}<br>
         ROI = ({ui.money(economy["revenue"])} × {margin:.0%} − {ui.money(economy["costs"])}) / {ui.money(economy["costs"])}</p>
@@ -103,7 +108,7 @@ with st.container(key="card_campaign_roi"):
 
 ui.anchor("campaign-messages")
 with st.container(key="card_campaign_messages"):
-    st.subheader("Сообщения")
+    ui.panel_head("Сообщения", "по одному примеру на повод и тон")
     # One example per reason and tone, so the preview shows how the text changes.
     preview = test.sort_values(["priority", "expected_payment"], ascending=False).drop_duplicates(["rule", "tone"]).head(6)
     for row in preview.itertuples(index=False):
