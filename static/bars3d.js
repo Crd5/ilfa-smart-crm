@@ -2,6 +2,7 @@
 // Turns slowly on its own, hover a bar for the exact sum, legend checkboxes compare several directions.
 const asset = (path) => new URL(`app/static/${path}`, window.location.href).href;
 const scenes = new WeakMap();
+const rubles = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
 
 export default function (component) {
   const host = component.parentElement.querySelector(".scene");
@@ -59,7 +60,7 @@ async function start(host, state) {
     const signature = JSON.stringify([state.data.months, state.data.categories, state.data.values]);
     if (signature === version) return;
     version = signature;
-    const { months, categories, values, colors, unit } = state.data;
+    const { months, categories, values, colors } = state.data;
     for (const bar of bars) { world.remove(bar); bar.material.dispose(); }
     for (const child of [...world.children]) { world.remove(child); child.geometry?.dispose(); }
     bars = [];
@@ -90,7 +91,7 @@ async function start(host, state) {
         const bar = new THREE.Mesh(box, material);
         bar.position.set(x0 + m * stepX, 0, z0 + c * stepZ);
         bar.scale.set(stepX * 0.68, Math.max(0.004, value / peak * 1.25), stepZ * 0.68);
-        bar.userData = { month, category, value, c, height: bar.scale.y, color: colors[c % colors.length], unit };
+        bar.userData = { month, category, value, c, height: bar.scale.y, color: colors[c % colors.length] };
         world.add(bar);
         bars.push(bar);
       });
@@ -202,10 +203,10 @@ async function start(host, state) {
     canvas.style.cursor = drag ? "grabbing" : hovered ? "pointer" : "grab";
 
     if (hovered) {
-      const { month, category, value, unit } = hovered.userData;
+      const { month, category, value } = hovered.userData;
       const title = document.createElement("b");
       title.textContent = `${category}, ${month}`;
-      tooltip.replaceChildren(title, `${value.toFixed(2).replace(".", ",")} ${unit}`);
+      tooltip.replaceChildren(title, `${rubles.format(value * 1_000_000)} ₽`);
       const screen = hit.point.clone().project(camera);
       const x = (screen.x + 1) / 2 * host.clientWidth;
       const y = (1 - screen.y) / 2 * host.clientHeight;

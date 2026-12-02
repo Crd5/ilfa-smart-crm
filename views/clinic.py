@@ -164,8 +164,7 @@ monthly = data["monthly"].assign(
 
 ui.companion([
     {"anchor": "clinic-kpi", "pose": "wave", "text": "Каждая точка ниже: пациент. Наведите на точку, нажмите, откроется карточка."},
-    {"anchor": "clinic-rfm", "pose": "think", "text": "Правее: дольше без визита. Выше: больше потратил. Вглубь: чаще ходит.",
-     "hover": ".st-key-card_clinic_rfm [class*='st-key-rfm']"},
+    {"anchor": "clinic-rfm", "pose": "think", "text": "Правее: дольше без визита. Выше: больше потратил. Вглубь: чаще ходит."},
     {"anchor": "clinic-bars", "pose": "clipboard", "text": "Столбцы: выручка направления за месяц. Наведите на столбец, чтобы увидеть сумму."},
     {"anchor": "clinic-services", "pose": "clipboard", "text": "Здесь видно, какие направления и услуги приносят больше выручки."},
 ], faq=[
@@ -227,10 +226,9 @@ with st.container(key="card_clinic_bars"):
         ui.scene("ilfa_bars", "bars3d.js", {
             "months": [ui.month_label(m) for m in table.index],
             "categories": order,
-            "values": table.round(3).values.tolist(),
+            "values": table.values.tolist(),
             "totals": [f"{table[c].sum():.1f}".replace(".", ",") for c in order],
             "colors": ui.SERIES_GLOW,
-            "unit": "млн ₽",
             "axis": "млн ₽",
         }, key="bars", height=520)
         st.html('<p class="note">Галочки в легенде оставляют на сцене нужные направления, их можно сравнивать между собой.</p>')

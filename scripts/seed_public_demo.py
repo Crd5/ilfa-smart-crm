@@ -1,6 +1,7 @@
 """Add reproducible, fully synthetic patient histories to the public demo database."""
 
 import argparse
+from collections import defaultdict
 from datetime import date, timedelta
 from hashlib import sha256
 from random import Random
@@ -8,11 +9,13 @@ from random import Random
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from scripts.seed_demo import DEMO_VISITS, SERVICE_PRICES
 from src.db.connection import get_engine
 from src.db.models import Doctor, Patient, Service, Visit, VisitService
 from src.importer import catalog_ids
 
 START = date(2026, 1, 1)
+PUBLIC_START = date(2025, 10, 1)
 AS_OF = date(2026, 9, 30)
 CHECKUP = "Консультация"
 HYGIENE = "Профессиональная гигиена"
@@ -63,9 +66,89 @@ def open_histories(cases, rng):
                 for offset, (service, price) in enumerate(treatment)
             ]
 
-def demo_histories():
+def varied_histories():
+    rng = Random(20260930)
+    count_by_patient = [1] * 711
+    # Give repeat patients paired frequencies that average eight and span 2 to 14 visits.
+    for _ in range(460):
+        offset = rng.randrange(7)
+        count_by_patient.extend((8 - offset, 8 + offset))
+    for index in range(19):
+        count_by_patient[711 + index] += 1
+    rng.shuffle(count_by_patient)
+
+    followups = (
+        ("Плановый осмотр", 2_000),
+        ("Ортодонтический осмотр", 6_000),
+        ("Прицельный снимок", 1_100),
+        ("Детский осмотр", 3_500),
+        (HYGIENE, 8_500),
+        ("Лечение кариеса молочного зуба", 7_000),
+        ("Анестезия", 1_350),
+    )
+    histories = []
+    price_references = (FILLING, CROWN, IMPLANT_CROWN)
+    for index, count in enumerate(count_by_patient):
+        recency = rng.randrange(180, 350) if index < 562 else rng.randrange(180)
+        last = (AS_OF - PUBLIC_START).days - recency
+        previous = rng.sample(range(max(0, last - 72), last), count - 1)
+        preferred = rng.choice(ROUTINE)
+        followup = rng.choice(followups)
+        for_patient = []
+        for offset, day in enumerate(sorted(previous) + [last]):
+            if offset == count - 1 or (offset == count - 2 and rng.random() < .65):
+                service, base_price = preferred
+            else:
+                service, base_price = followup if rng.random() < .82 else rng.choice(followups)
+            multiplier = rng.uniform(.72, 1.28) if service in price_references else rng.uniform(.65, 1.65)
+            price = round(base_price * multiplier / 50) * 50
+            for_patient.append((PUBLIC_START + timedelta(days=day), service, price, None))
+        histories.append(for_patient)
+
+    # Some encounters are administrative and have no service lines.
+    eligible = [(i, j) for i, history in enumerate(histories) for j, (_, service, _, _) in enumerate(history[:-1])
+                if service not in price_references]
+    for i, j in rng.sample(eligible, 2461):
+        day, _, _, _ = histories[i][j]
+        histories[i][j] = (day, None, 0, None)
+    return histories
+
+
+def match_monthly_scale(histories, existing):
+    # Approximate monthly totals from the case deck. Only generated amounts are scaled.
+    target_millions = (7.8, 9.85, 9.95, 9.45, 11.9265, 10.7, 10.744, 11.9, 11.7, 11.7, 11.7, 11.8)
+    fixed = defaultdict(float)
+    adjustable = defaultdict(int)
+    price_references = (FILLING, CROWN, IMPLANT_CROWN)
+    for visit in DEMO_VISITS:
+        if visit.visit_date <= AS_OF:
+            fixed[visit.visit_date.month] += float(sum(SERVICE_PRICES[name] * qty for name, qty in visit.services))
+    for history in existing:
+        for day, _, price, _ in history:
+            fixed[day.month] += price
+    for history in histories:
+        for day, service, price, _ in history:
+            (fixed if service in price_references else adjustable)[day.month] += price
+    scaling = {
+        month: (target * 1_000_000 - fixed[month]) / adjustable[month]
+        for month, target in zip((10, 11, 12, *range(1, 10)), target_millions)
+    }
+    for history in histories:
+        yield [
+            (day, service, price if service in price_references else round(price * scaling[day.month] / 50) * 50, comment)
+            for day, service, price, comment in history
+        ]
+
+
+def initial_histories():
     rng = Random(817)
-    yield from open_histories(OPEN_CASES, rng)
+    for index, history in enumerate(open_histories(OPEN_CASES, rng)):
+        if index < 8:
+            first = history[0][0]
+            history.append((first - timedelta(days=28), CHECKUP, 2_000, None))
+            if index < 4:
+                history.append((first - timedelta(days=14), HYGIENE, 8_500, None))
+        yield history
 
     for index in range(112):
         count = rng.choices((1, 2, 3, 4, 5), weights=(3, 3, 4, 3, 2))[0]
@@ -82,6 +165,13 @@ def demo_histories():
     yield from open_histories(ADDITIONAL_OPEN_CASES, rng)
 
 
+
+def demo_histories():
+    existing = list(initial_histories())
+    yield from existing
+    yield from match_monthly_scale(varied_histories(), existing)
+
+
 def seed_public_demo(session: Session) -> int:
     histories = list(demo_histories())
     patient_names = [f"Синтетический демопациент {index:03}" for index in range(1, len(histories) + 1)]
@@ -90,7 +180,7 @@ def seed_public_demo(session: Session) -> int:
     doctors = catalog_ids(session, Doctor.__table__, "full_name", doctor_names)
     services = catalog_ids(
         session, Service.__table__, "name",
-        {service for history in histories for _, service, _, _ in history},
+        {service for history in histories for _, service, _, _ in history if service is not None},
     )
 
     inserted = 0
@@ -105,12 +195,13 @@ def seed_public_demo(session: Session) -> int:
                 .returning(Visit.id)
             )
             if visit_id is not None:
+                inserted += 1
+            if visit_id is not None and service is not None:
                 session.add(VisitService(
                     visit_id=visit_id, service_id=services[service],
                     doctor_id=doctors[doctor_names[(index + offset) % len(doctor_names)]],
                     quantity=1, unit_price=price, line_amount=price,
                 ))
-                inserted += 1
     return inserted
 
 
@@ -124,7 +215,7 @@ def main() -> None:
             from src.personalization import get_offers
 
             inserted = seed_public_demo(session)
-            kpis = get_dashboard(START, AS_OF, session=session)["kpis"]
+            kpis = get_dashboard(PUBLIC_START, AS_OF, session=session)["kpis"]
             offers = get_offers(AS_OF, session=session)
             active = offers[offers["rule"].isin(("unfinished", "stage_review"))]
             print(f"Preview: visits added={inserted}; patients={kpis['patient_count']}; "

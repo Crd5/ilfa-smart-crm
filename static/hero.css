@@ -22,6 +22,12 @@ td:first-child::before { content: ""; flex: none; width: 9px; height: 9px; borde
 .buddy.jump { animation: jump .62s cubic-bezier(.3,1.5,.5,1), bob 4.6s ease-in-out .62s infinite; }
 .stage img { display: block; max-height: 300px; max-width: 100%; will-change: transform;
   filter: drop-shadow(-8px 22px 20px rgba(4, 8, 30, .6)); }
+.orb { position: absolute; aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 30% 23%, #A6B9FF, #6379EA 42%, #3C51CA 77%);
+  box-shadow: inset -7px -10px 15px #2437AE66, 0 18px 24px -12px #101D7955; opacity: .74; }
+.orb-wide { width: min(25%, 104px); top: 8%; left: 9%; }
+.orb-top { width: min(17%, 72px); top: 5%; right: 9%; }
+.orb-low { width: min(11%, 44px); bottom: 20%; right: 8%; }
 .floor { position: absolute; bottom: 4px; width: 44%; height: 22px; border-radius: 50%; z-index: 1;
   background: radial-gradient(closest-side, rgba(2, 4, 20, .7), rgba(2, 4, 20, 0)); }
 .say { position: absolute; z-index: 3; top: 2%; left: -4%; max-width: 15rem; margin: 0; padding: .65rem .85rem;
@@ -36,7 +42,10 @@ td:first-child::before { content: ""; flex: none; width: 9px; height: 9px; borde
 @media (max-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1fr) 13rem; gap: 1rem; padding: 1.5rem; }
   .number { font-size: 3.4rem; }
+  .stage { min-width: 0; min-height: 240px; }
   .stage img { max-height: 220px; }
+  .orb-wide { top: 16%; left: 8%; }
+  .orb-top { top: 10%; right: 12%; }
 }
 /* Narrow screens: no mascot, the table needs the whole width. */
 @media (max-width: 740px) {
