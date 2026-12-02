@@ -8,7 +8,8 @@ python -m docs.deck.make_charts    # графики из БД -> assets/charts, 
 python docs/deck/build_deck.py     # docs/ilfa-pitch.pptx, docs/ilfa-pitch.pdf, render/slide-NN.png
 ```
 
-- `assets/gen/*_raw.png`: позы маскота (ChatGPT, прозрачный фон), `assets/dsclub-logo-src.png`: логотип клуба.
-- Фото команды: положить `assets/team/artem.png`, `ivan.png`, `maxim.png` (квадрат), сборщик подхватит сам.
+- `assets/gen/*_raw.png`: позы маскота (ChatGPT, прозрачный фон). `assets/dsclub-logo.png`: логотип клуба, отрисован из `ds-club-logo.svg`.
+- Фото команды: `assets/team/artem.*`, `ivan.*`, `maxim.*`, сборщик сам обрежет в круг.
+- Дизайн-система: тёмный пиксельный фон, поля 0,75 дюйма, текст 34, 18 и 13 pt, одна мысль на слайд. Пояснения только в заметках спикера.
 - Шрифт только Arial (в PDF встраивается метрически совместимый Liberation Sans).
 - На графиках нет имён: пациенты по ID, врачи не показываются.
