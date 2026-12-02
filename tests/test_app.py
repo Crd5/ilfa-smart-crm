@@ -49,8 +49,11 @@ class AppSmokeTest(unittest.TestCase):
 
         with Session(self.engine) as session:
             patient_id = session.query(Patient.id).order_by(Patient.id).first()[0]
+            save_call(patient_id, "Записался", "Администратор", session=session)
             save_call(patient_id, "Перезвонить", "Администратор", session=session, message="Пациент: Позже")
-        app = AppTest.from_file("../app.py", default_timeout=60).run()
+        app = AppTest.from_file("../app.py", default_timeout=60)
+        app.session_state["patient_id"] = patient_id
+        app.run()
         for page in PAGES:
             with self.subTest(page=page):
                 app.switch_page(page).run()

@@ -15,7 +15,7 @@
 :focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
 input, textarea { caret-color: var(--cobalt); }
 a { text-underline-offset: .18em; }
-.num, .kpi b, .calls, .plain td, .formula, .roi b, [data-testid="stSliderThumbValue"], [data-testid="stNumberInputField"] {
+.num, .kpi b, .call, .plain td, [data-testid="stSliderThumbValue"], [data-testid="stNumberInputField"] {
   font-feature-settings: "tnum" 1; }
 
 /* Shell */
@@ -159,12 +159,23 @@ p, li { text-wrap: pretty; }
 .history-list { display: grid; gap: .3rem; font-size: .86rem; color: var(--ink-2); }
 .history-list div { display: flex; gap: .6rem; align-items: baseline; }
 
-/* Campaign economics */
-.roi { display: grid; gap: .3rem; }
-.roi .lead { font-size: 2.6rem; font-weight: 700; letter-spacing: -0.035em; line-height: 1; color: var(--ink); font-feature-settings: "tnum" 1; }
-.roi .lead-text { font-size: 1rem; line-height: 1.5; max-width: 40ch; margin: .4rem 0 0; color: var(--ink-2); }
-.roi .pairs { margin: .8rem 0 0; }
-.formula { font-size: .84rem; color: var(--ink-3); line-height: 1.6; margin: 1rem 0 0; padding-top: .8rem; border-top: 1px solid var(--line-soft); }
+/* Mailing: test group against the 20% control group */
+.groups { display: grid; gap: .75rem; }
+.lead-sum b { display: block; font-size: 2.4rem; font-weight: 700; letter-spacing: -0.035em; line-height: 1; color: var(--ink); }
+.lead-sum span { display: block; margin-top: .4rem; color: var(--ink-2); font-size: .95rem; max-width: 60ch; }
+.group { display: grid; grid-template-columns: 10rem minmax(0, 1fr) 12rem; gap: .9rem; align-items: center; font-size: .9rem; }
+.g-name { color: var(--ink-2); }
+.g-track { height: 22px; width: calc(var(--w) * 100%); min-width: 6px; border-radius: 5px; background: #D9DEFA; position: relative; overflow: hidden; }
+.g-track i { position: absolute; inset: 0 auto 0 0; width: calc(var(--f) * 100%); min-width: 4px; background: var(--cobalt);
+  transition: width .25s ease-out; }
+.group.control .g-track { background: #E3E7EF; }
+.g-value { color: var(--ink-2); white-space: nowrap; }
+.g-value b { color: var(--cobalt-ink); font-weight: 650; }
+@media (max-width: 640px) {
+  .group { grid-template-columns: minmax(0, 1fr) auto; row-gap: .35rem; }
+  .g-track { grid-column: 1 / -1; grid-row: 2; }
+  .lead-sum b { font-size: 2rem; }
+}
 
 /* Empty states and confirmations: the mascot lives here */
 .mascot { display: flex; align-items: center; gap: 1rem; padding: .6rem 0; }
@@ -174,9 +185,7 @@ p, li { text-wrap: pretty; }
 
 /* Import: Russian file uploader */
 [data-testid="stFileUploaderDropzoneInstructions"] span { font-size: 0 !important; }
-[data-testid="stFileUploaderDropzoneInstructions"] div > span:first-child::after { content: "Перетащите XLS-файлы сюда"; font-size: .92rem; }
-[data-testid="stFileUploaderDropzoneInstructions"] div > small { font-size: 0 !important; }
-[data-testid="stFileUploaderDropzoneInstructions"] div > small::after { content: "до 200 МБ на файл, формат .xls"; font-size: .8rem; }
+[data-testid="stFileUploaderDropzoneInstructions"] div > span:first-child::after { content: "Перетащите XLS-файлы сюда · до 200 МБ на файл"; font-size: .9rem; }
 [data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"] { font-size: 0 !important; }
 [data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"] > div { display: none; }
 [data-testid="stFileUploaderDropzone"] button[data-testid="stBaseButton-secondary"]::after { content: "Выбрать файлы"; font-size: .9rem; }
@@ -226,3 +235,5 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
 .dialog .said { justify-self: end; margin: 0; background: var(--ink); color: #FFFFFF; border-radius: 14px 14px 4px 14px;
   padding: .5rem .85rem; font-size: .9rem; }
 .history-list span:last-child { color: var(--ink-3); }
+.who-said { margin: 0; font-size: .75rem; color: var(--ink-3); }
+.history-list div { flex-wrap: wrap; }

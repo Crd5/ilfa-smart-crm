@@ -241,7 +241,7 @@ with flow_box, st.container(key="card_clinic_flows"):
         st.plotly_chart(figure, width="stretch", config={"displayModeBar": False})
         lost = int(flows.loc[flows["target"] == NO_RETURN, "patients"].sum())
         st.html(f'<p class="note">Слева направление первого визита, справа следующего. <b>{ui.number(lost)}</b> '
-                f'{ui.plural(lost, "пациент", "пациента", "пациентов")} не вернулись после первого визита: это аудитория для «Кампании».</p>')
+                f'{ui.plural(lost, "пациент", "пациента", "пациентов")} не вернулись после первого визита: это аудитория для «Рассылки».</p>')
 
 with st.container(key="card_clinic_calendar"):
     daily = ui.daily_visits(max(first, end - pd.Timedelta(days=364)), end)

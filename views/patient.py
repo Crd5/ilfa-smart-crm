@@ -8,6 +8,11 @@ from src import ui
 from src.dialog import PATIENT_ANSWERS, next_reply
 
 OUTCOMES = ["Записался", "Перезвонить", "Не дозвонились", "Отказ"]
+def text(value) -> str:
+    """Empty database values arrive as None or NaN."""
+    return value if isinstance(value, str) else ""
+
+
 OUTCOME_COLORS = {"Записался": "#138A6E", "Перезвонить": "#B76E00", "Не дозвонились": "#69728C", "Отказ": "#C8403D"}
 
 day = ui.as_of()
@@ -88,46 +93,49 @@ ui.kpis([
 ])
 
 ui.anchor("patient-offer")
-with st.container(key="card_patient_offer"):
-    ui.panel_head("Что предложить", "повод, сумма и текст для звонка")
-    if pd.isna(offer["rule"]):
+pid = card["patient_id"]
+has_offer = not pd.isna(offer["rule"])
+offer_col, dialog_col = st.columns([1, 1.25], gap="medium")
+with offer_col, st.container(key="card_patient_offer"):
+    ui.panel_head("Что предложить", "повод и ожидаемая сумма")
+    if not has_offer:
         st.html('<p class="note">Повода для контакта пока нет.</p>')
     else:
-        about, message = st.columns([1, 1.25], gap="large")
         review = ('<p class="note"><b>Перед звонком:</b> подтвердите незавершённый этап по карте.</p>') if offer["requires_review"] else ""
         expected = (f'<div><b>{ui.money(offer["expected_payment"])}</b><span>ожидаемая сумма</span></div>'
                     if offer["expected_payment"] else "")
         expected = f'<div class="pairs">{expected}<div><b>{ui.TONE_LABELS[offer["tone"]]}</b><span>тон сообщения</span></div></div>'
-        about.html(f"""
-            <p class="offer-title">{offer["offer"]}</p>
-            <p class="note" style="margin:0"><b>Почему:</b> {offer["reason"]}</p>{expected}{review}""")
-        with message:
-            st.html(f'<p class="side-label" style="margin-bottom:.4rem">Текст для звонка или сообщения</p>'
-                    f'<div class="message">{offer["message"]}</div>')
-            # Rule-based continuation of the conversation: pick what the patient said, get the next line.
-            answer = st.pills("Что ответил пациент", PATIENT_ANSWERS, key=f"answer_{card['patient_id']}")
-            if answer:
-                st.html(f'<div class="dialog"><p class="said">{escape(answer)}</p>'
-                        f'<div class="message">{escape(next_reply(offer.to_dict(), answer))}</div></div>')
+        st.html(f"""<p class="offer-title">{escape(offer["offer"])}</p>
+            <p class="note" style="margin:0"><b>Почему:</b> {escape(offer["reason"])}</p>{expected}{review}""")
 
-    ui.anchor("patient-calls")
-    outcome_box, save_box = st.columns([2, 1], vertical_alignment="bottom")
+ui.anchor("patient-calls")
+with dialog_col, st.container(key="card_patient_dialog"):
+    ui.panel_head("Диалог", "ответы по правилам, без нейросети")
+    if has_offer:
+        st.html(f'<div class="dialog"><p class="who-said">Администратор</p><div class="message">{escape(offer["message"])}</div></div>')
+        # Rule-based continuation: pick what the patient said, get the administrator's next line.
+        answer = st.pills("Что ответил пациент", PATIENT_ANSWERS, key=f"answer_{pid}")
+        if answer:
+            st.html(f'<div class="dialog"><p class="said">{escape(answer)}</p><p class="who-said">Администратор</p>'
+                    f'<div class="message">{escape(next_reply(offer.to_dict(), answer))}</div></div>')
+    outcome_box, save_box = st.columns([1.6, 1], vertical_alignment="bottom")
     outcome = outcome_box.selectbox("Результат звонка", OUTCOMES, index=None, placeholder="Отметить результат…",
-                                    key=f"outcome_{card['patient_id']}")
-    if save_box.button("Сохранить звонок", type="primary", width="stretch", disabled=outcome is None,
-                       key=f"save_{card['patient_id']}"):
-        answer = st.session_state.get(f"answer_{card['patient_id']}")
-        saved = ui.store_call(card["patient_id"], outcome, message=f"Пациент: {answer}" if answer else None)
+                                    key=f"outcome_{pid}")
+    if save_box.button("Сохранить звонок", type="primary", width="stretch", disabled=outcome is None, key=f"save_{pid}"):
+        answer = st.session_state.get(f"answer_{pid}")
+        saved = ui.store_call(pid, outcome, message=f"Пациент: {answer}" if answer else None)
         st.toast(f"Сохранено ✓ {ui.local_time(saved):%H:%M}", icon=":material/check:")
-    log = ui.calls_of(card["patient_id"])
+    log = ui.calls_of(pid)
     if log.empty:
         st.html('<p class="note">Звонков этому пациенту ещё не было. Результат сохранится в базе и появится здесь.</p>')
     else:
-        st.html('<p class="side-label">История звонков</p><div class="history-list">' + "".join(
-            f'<div><span class="num">{ui.local_time(row.called_at):%d.%m %H:%M}</span>'
-            f'{ui.chip(row.outcome, OUTCOME_COLORS.get(row.outcome, "#69728C"))}<span>{escape(row.role or "")}</span>'
-            f'<span>{escape(row.message or "")}</span></div>'
-            for row in log.head(6).itertuples()) + "</div>")
+        last_saved = ui.local_time(log.iloc[0]["called_at"])
+        st.html(f'<p class="side-label">История звонков · <span class="saved-at" style="display:inline">Сохранено ✓ {last_saved:%H:%M}</span></p>'
+                '<div class="history-list">' + "".join(
+                    f'<div><span class="num">{ui.local_time(row.called_at):%d.%m %H:%M}</span>'
+                    f'{ui.chip(row.outcome, OUTCOME_COLORS.get(row.outcome, "#69728C"))}<span>{escape(text(row.role))}</span>'
+                    f'<span>{escape(text(row.message))}</span></div>'
+                    for row in log.head(6).itertuples()) + "</div>")
 
 with st.container(key="card_patient_timeline"):
     ui.panel_head("История лечения", "размер круга: сумма визита")

@@ -19,7 +19,7 @@ PAGES = [
     ("views/today.py", "Сегодня", ":material/call:"),
     ("views/clinic.py", "Клиника", ":material/monitoring:"),
     ("views/patient.py", "Пациент", ":material/person:"),
-    ("views/campaign.py", "Кампания", ":material/campaign:"),
+    ("views/campaign.py", "Рассылка", ":material/campaign:"),
     ("views/import_report.py", "Импорт", ":material/upload_file:"),
 ]
 page = st.navigation([st.Page(path, title=title, icon=icon, default=path == start) for path, title, icon in PAGES],
