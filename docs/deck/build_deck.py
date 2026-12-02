@@ -426,7 +426,7 @@ def s06_rfm(prs):
     ]
     label_x = legend_x + 0.62
     for i, (name, description, count, color) in enumerate(rows):
-        y = top + 1.22 + i * 0.77
+        y = top + 1.31 + i * 1.03
         shape(s, MSO_SHAPE.OVAL, legend_x + 0.27, y + 0.08, 0.21, 0.21, fill=color, line=ink)
         textbox(s, label_x, y, legend_width - 1.41, 0.35, name, size=BODY, bold=True, color=ink)
         textbox(s, legend_x + legend_width - 0.99, y, 0.71, 0.35, str(count),
