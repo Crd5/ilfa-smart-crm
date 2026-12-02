@@ -8,7 +8,6 @@ The slides are dark, so charts use light text on a transparent background.
 """
 
 import json
-from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -17,13 +16,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from src.analytics import get_segments  # noqa: E402
 from src.db.connection import get_engine  # noqa: E402
-from src.personalization import IMPLANT, IMPLANT_CROWN, get_offers, load_history  # noqa: E402
+from src.personalization import get_offers, load_history  # noqa: E402
 
 OUT = Path(__file__).parent / "assets" / "charts"
 AS_OF = date(2026, 9, 30)
@@ -47,58 +45,6 @@ def save(fig, name):
     fig.savefig(OUT / f"{name}.png", bbox_inches="tight", pad_inches=0.05)
     plt.close(fig)
     print("saved", name)
-
-
-def patient_example(history, offers):
-    """Timeline of one real patient whose implant has no crown yet."""
-    lower = history["service"].str.lower()
-    candidates = offers[offers["signal"] == "Нет коронки на импланте"]["patient_id"]
-    best = None
-    for pid in candidates:
-        n = history.loc[history["patient_id"] == pid, "visit_id"].nunique()
-        if 5 <= n <= 9 and (best is None or n > best[1]):
-            best = (pid, n)
-    pid = best[0] if best else int(candidates.iloc[0])
-    rows = history[history["patient_id"] == pid].copy()
-    rows["lower"] = lower.loc[rows.index]
-    per_visit = rows.groupby("visit_date").agg(
-        cats=("category", lambda s: [c for c in s if c != "Прочее"]),
-        implant=("lower", lambda s: s.str.contains(IMPLANT).any()),
-        crown=("lower", lambda s: s.str.contains(IMPLANT_CROWN).any()),
-    ).reset_index()
-
-    fig, ax = plt.subplots(figsize=(13.5, 2.3))
-    dates = pd.to_datetime(per_visit["visit_date"])
-    end = pd.Timestamp(AS_OF)
-    n = len(per_visit)
-    xs = list(range(n)) + [n + 0.6]  # even spacing, the analysis date last
-    ax.plot([-0.4, xs[-1]], [0, 0], color=LINE, lw=2, zorder=1)
-    implant_date, implant_x = None, None
-    for i, row in per_visit.iterrows():
-        d = dates[i]
-        is_implant = row["implant"]
-        ax.scatter([i], [0], s=300 if is_implant else 130, color=AMBER if is_implant else BLUE, zorder=3, linewidth=0)
-        label = Counter(row["cats"]).most_common(1)[0][0] if row["cats"] else "приём"
-        if is_implant:
-            label, implant_date, implant_x = "Имплант", d, i
-        up = i % 2 == 0
-        ax.text(i, 0.72 if up else -0.42, f"{d:%d.%m.%y}\n{label}", ha="center", va="bottom" if up else "top",
-                fontsize=12, color=TEXT if is_implant else MUTED, fontweight="bold" if is_implant else "normal")
-    if implant_date is not None:
-        days = (end - implant_date).days
-        ax.annotate("", xy=(xs[-1], 0.2), xytext=(implant_x, 0.2),
-                    arrowprops=dict(arrowstyle="-|>", color=AMBER, lw=2.2, shrinkA=10, shrinkB=10, ls=(0, (4, 3))))
-        ax.text((implant_x + xs[-1]) / 2, 0.3, f"{days} дней без коронки", ha="center", va="bottom",
-                fontsize=13, color=AMBER, fontweight="bold")
-        ax.scatter([xs[-1]], [0], s=200, marker="D", color="none", edgecolor=AMBER, linewidth=2.4, zorder=3)
-        ax.text(xs[-1], -0.42, f"{AS_OF:%d.%m.%y}\nзвонок", ha="center", va="top",
-                fontsize=12, color=AMBER, fontweight="bold")
-    ax.set_xlim(-0.6, xs[-1] + 0.6)
-    ax.set_ylim(-1.25, 1.5)
-    ax.axis("off")
-    save(fig, "patient_timeline")
-    return {"patient_id": int(pid), "visits": int(len(per_visit)),
-            "days_without_crown": int((end - implant_date).days) if implant_date is not None else None}
 
 
 def rfm_3d(segments):
@@ -153,7 +99,6 @@ def main():
                         for k, g in with_signal.groupby("signal")}
     facts["tones"] = {k: int(v) for k, v in offers["tone"].value_counts().items()}
     facts["offers"] = int(len(offers))
-    facts["example"] = patient_example(history, offers)
     rfm_3d(segments)
     facts["segments"] = {SEGMENTS[k][0]: int(v) for k, v in segments["segment"].value_counts().items()}
     (OUT.parent.parent / "facts.json").write_text(json.dumps(facts, ensure_ascii=False, indent=2))

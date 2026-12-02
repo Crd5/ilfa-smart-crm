@@ -4,7 +4,7 @@
     python docs/deck/build_deck.py --no-render
 
 Design system: dark pixel background in muted blue, margins 0.75 in, three text sizes
-(34 pt titles and figures, 18 pt body, 13 pt labels), one idea per slide, no boxes for notes.
+(34 pt titles, 54 pt figures, 18 pt body, 15 pt labels), one idea per slide, no boxes for notes.
 Everything that needs explaining goes to the speaker notes. Only Arial is used.
 Charts come from docs/deck/make_charts.py, numbers from docs/deck/facts.json.
 """
@@ -38,12 +38,15 @@ DEMO_URL = "https://ilfa-smart-crm.streamlit.app/"
 
 TEXT, MUTED, ACCENT, AMBER, LINE, PANEL, COBALT = "F2F4FF", "AEB8DE", "8FA5FF", "F0A93B", "3A4775", "16204A", "2C46B8"
 FONT = "Arial"
-TITLE, BODY, LABEL = 34, 18, 13
+TITLE, FIGURE, BODY, LABEL = 34, 54, 18, 15
 W, H = 13.333, 7.5
 X0 = 0.75  # left margin
 XW = W - 2 * X0  # content width
 TOP = 2.75  # content starts under a two-line title
-TEAM = [("Артём", "бэкенд, лид", "artem"), ("Иван", "аналитика", "ivan"), ("Максим", "фронтенд, продукт", "maxim")]
+# name, role, file key, face crop: centre x and y as a share of the photo, side as a share of the short edge
+TEAM = [("Артём Басянцан", "бэкенд, лид", "artem", (0.57, 0.37, 0.62)),
+        ("Иван Мирошкин", "аналитика", "ivan", (0.44, 0.24, 0.5)),
+        ("Максим Чибисов", "фронтенд, продукт", "maxim", (0.41, 0.42, 0.46))]
 
 
 def rgb(hex_):
@@ -88,10 +91,12 @@ def pixel_background(path, glows, seed):
     im.save(path, optimize=True)
 
 
-def round_photo(src, dst, size=640):
+def round_photo(src, dst, face, size=640):
     im = Image.open(src).convert("RGB")
-    side = min(im.size)
-    left, top = (im.width - side) // 2, (im.height - side) // 2
+    cx, cy, share = face
+    side = int(min(im.size) * share)
+    left = min(max(0, int(cx * im.width - side / 2)), im.width - side)
+    top = min(max(0, int(cy * im.height - side / 2)), im.height - side)
     im = im.crop((left, top, left + side, top + side)).resize((size, size), Image.LANCZOS)
     mask = Image.new("L", (size * 4, size * 4), 0)
     ImageDraw.Draw(mask).ellipse([0, 0, size * 4 - 1, size * 4 - 1], fill=255)
@@ -117,10 +122,10 @@ def prepare_assets():
         qr = qrcode.QRCode(border=2, box_size=12, error_correction=qrcode.constants.ERROR_CORRECT_M)
         qr.add_data(url)
         qr.make_image(fill_color="#0D132E", back_color="white").save(BUILD / f"{name}.png")
-    for _, _, key in TEAM:
+    for _, _, key, face in TEAM:
         found = sorted((ASSETS / "team").glob(f"{key}.*"))
         if found:
-            round_photo(found[0], BUILD / f"team-{key}.png")
+            round_photo(found[0], BUILD / f"team-{key}.png", face)
 
 
 def mascot(name):
@@ -212,9 +217,8 @@ def base(prs, title, notes, bg="bg.png", title_w=9.4):
 
 def figure(slide, x, y, w, value, label, value_color=TEXT):
     """A figure with its label under a thin rule."""
-    connector(slide, x, y, x + w - 0.3, y)
-    textbox(slide, x, y + 0.2, w - 0.3, 0.6, value, size=TITLE, bold=True, color=value_color, spacing=1.0)
-    textbox(slide, x, y + 0.85, w - 0.3, 0.8, label, size=LABEL, color=MUTED)
+    textbox(slide, x, y, w - 0.3, 0.9, value, size=FIGURE, bold=True, color=value_color, spacing=1.0)
+    textbox(slide, x, y + 0.95, w - 0.3, 0.8, label, size=LABEL, color=MUTED)
 
 
 def mascot_right(slide, name, top=2.6, width=2.3):
@@ -285,7 +289,7 @@ def s03_data(prs):
         ("0", "ошибок импорта"),
     ]
     for i, (v, lab) in enumerate(figs):
-        figure(s, X0 + (i % 2) * 3.6, TOP + 0.15 + (i // 2) * 1.85, 3.6, v, lab)
+        figure(s, X0 + (i % 2) * 3.9, TOP + 0.2 + (i // 2) * 2.0, 3.9, v, lab)
     mascot_right(s, "laptop", top=2.4, width=4.0)
 
 
@@ -295,7 +299,7 @@ def s04_architecture(prs):
 Слева направо. Импорт читает XLS через xlrd, проверяет шапку и считает SHA-256 файла. Хеш и номер карточки уникальны в базе, поэтому повторный импорт ничего не задваивает.
 Визит и его строки услуг пишутся одной транзакцией. Деньги в NUMERIC(14,2), читаем как Decimal, без float.
 Аналитика и правила на pandas и SQLAlchemy, интерфейс Streamlit, 3D-облако на three.js.
-Внизу схема БД. Врач закреплён за строкой услуги, а не за визитом: в одном визите бывает несколько врачей.
+Схема БД: patients, visits, visit_services, services, doctors и журнал import_runs. Врач закреплён за строкой услуги, а не за визитом: в одном визите бывает несколько врачей.
 
 Вопросы жюри:
 - Что если файл придёт дважды или изменится? Тот же файл отсекается по хешу. Изменённый файл с тем же номером карточки уходит в отчёт как конфликт, база не портится.
@@ -306,56 +310,16 @@ def s04_architecture(prs):
              ("Интерфейс", "Streamlit, three.js")]
     bw = 2.0
     gap = (XW - 5 * bw) / 4
-    y = TOP + 0.1
+    y = TOP + 0.9
     for i, (head, tech) in enumerate(steps):
         x = X0 + i * (bw + gap)
         accent = i in (1, 3)
-        shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, bw, 1.15, fill=COBALT if accent else PANEL,
+        shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, bw, 1.3, fill=COBALT if accent else PANEL,
               line=None if accent else LINE)
-        textbox(s, x, y + 0.2, bw, 0.4, head, bold=True, align=PP_ALIGN.CENTER)
-        textbox(s, x, y + 0.65, bw, 0.35, tech, size=LABEL, color="D3DAFF" if accent else MUTED, align=PP_ALIGN.CENTER)
+        textbox(s, x, y + 0.27, bw, 0.4, head, bold=True, align=PP_ALIGN.CENTER)
+        textbox(s, x, y + 0.72, bw, 0.35, tech, size=LABEL, color="D3DAFF" if accent else MUTED, align=PP_ALIGN.CENTER)
         if i < len(steps) - 1:
-            connector(s, x + bw + 0.07, y + 0.575, x + bw + gap - 0.07, y + 0.575, color=ACCENT, width=1.6, head=True)
-    # Schema in one row; arrows go from a parent table to the table holding its key.
-    y2 = TOP + 2.2
-    th = 0.62
-    tables = {"patients": (X0, 2.0, 0), "visits": (X0 + 2.95, 2.0, 0), "visit_services": (X0 + 5.9, 2.4, 0),
-              "services": (X0 + 9.55, 2.28, 0), "doctors": (X0 + 9.55, 2.28, 0.95)}
-    for name, (x, w, dy) in tables.items():
-        shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y2 + dy, w, th, line=LINE, radius=0.1)
-        textbox(s, x, y2 + dy, w, th, name, size=LABEL, bold=True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
-    mid = y2 + th / 2
-    vs_left, vs_right = X0 + 5.9, X0 + 5.9 + 2.4
-    connector(s, X0 + 2.0 + 0.07, mid, X0 + 2.95 - 0.07, mid, color=MUTED, head=True)
-    connector(s, X0 + 2.95 + 2.0 + 0.07, mid, vs_left - 0.07, mid, color=MUTED, head=True)
-    connector(s, X0 + 9.55 - 0.07, mid, vs_right + 0.07, mid, color=MUTED, head=True)
-    connector(s, X0 + 9.55 - 0.07, mid + 0.95, vs_right + 0.07, mid + 0.15, color=MUTED, head=True)
-
-
-def s05_algorithm(prs):
-    ex = FACTS["example"]
-    sig = FACTS["signals"]
-    patients = sum(v["patients"] for v in sig.values())
-    s = base(prs, f"Четыре правила нашли {patients} пациентов с незавершённым лечением", title_w=11.6, notes=f"""
-Это сердце продукта. Четыре правила проверяются по порядку, срабатывает первое: комментарий «ждём работу» или «доплата», имплант без коронки после него, две и больше коррекции брекетов с паузой больше 75 дней, временная пломба или коронка без постоянной.
-Внизу реальный пациент, ID {ex['patient_id']}. Имплант поставлен, потом ещё визиты, а коронки на импланте нет уже {ex['days_without_crown']} дней. Пациент попадает в список «Сегодня» с причиной и ожидаемой суммой.
-Правила на regex: врач может прочитать их и поправить сам.
-
-Вопросы жюри:
-- Почему не ML? Нет разметки «лечение не завершено». Правила проверяемы и объяснимы врачу и пациенту. ML уместен для приоритета звонков, когда накопятся результаты.
-- Как избежать ложных срабатываний? Фиксация реставрации закрывает этап: так закрылись 24 из 75 открытых случаев на архиве. По брекетам сигнал только после двух визитов и паузы больше 75 дней.
-- Откуда ожидаемая сумма? Из комментария («доплата 39К», regex) или медианная цена следующего этапа по архиву.
-""")
-    order = [("Пропущена коррекция брекетов", "пропущена коррекция брекетов"),
-             ("Временная пломба или коронка", "временная пломба без постоянной"),
-             ("Работа ждёт пациента или доплаты", "работа ждёт доплаты"),
-             ("Нет коронки на импланте", "имплант без коронки")]
-    for i, (key, label) in enumerate(order):
-        figure(s, X0 + i * (XW / 4), TOP, XW / 4 + 0.3 if i == 3 else XW / 4, str(sig[key]["patients"]), label,
-               value_color=AMBER if key == "Нет коронки на импланте" else TEXT)
-    textbox(s, X0, TOP + 1.75, XW, 0.35, f"Пациент {ex['patient_id']}, правило «имплант без коронки»", size=LABEL,
-            color=MUTED)
-    picture(s, CHARTS / "patient_timeline.png", X0 - 0.1, TOP + 2.1, fit=(XW + 0.2, 2.15))
+            connector(s, x + bw + 0.07, y + 0.65, x + bw + gap - 0.07, y + 0.65, color=ACCENT, width=1.6, head=True)
 
 
 def s06_rfm(prs):
@@ -372,7 +336,7 @@ def s06_rfm(prs):
 - Почему порог 180 дней? Для стоматологии это два плановых осмотра. Порог в одной константе.
 """)
     picture(s, CHARTS / "rfm3d.png", X0 - 0.25, TOP - 0.4, fit=(7.7, 4.85), align="left")
-    figure(s, 8.55, TOP + 0.15, 4.33, "20 %", "пациентов в контрольной группе без звонков: эффект меряем как A/B")
+    figure(s, 8.55, TOP + 0.2, 4.33, "20 %", "пациентов в контрольной группе: эффект меряем как A/B")
     mascot_right(s, "cube", top=4.55, width=2.4)
 
 
@@ -394,13 +358,11 @@ def s07_tone(prs):
              ("Забота", t.get("care", 0), "все остальные",
               "«Мы помним, что лечение ещё не завершено»")]
     cw, gap = 2.9, 0.3
-    for i, (name, count, when, quote) in enumerate(tones):
+    for i, (name, count, _when, quote) in enumerate(tones):
         x = X0 + i * (cw + gap)
-        connector(s, x, TOP + 0.15, x + cw, TOP + 0.15)
-        textbox(s, x, TOP + 0.35, cw, 0.6, num(count), size=TITLE, bold=True, spacing=1.0)
-        textbox(s, x, TOP + 1.0, cw, 0.4, name, bold=True)
-        textbox(s, x, TOP + 1.4, cw, 0.4, when, size=LABEL, color=MUTED)
-        textbox(s, x, TOP + 2.0, cw, 1.4, quote, color=MUTED, spacing=1.15)
+        textbox(s, x, TOP + 0.2, cw, 0.9, num(count), size=FIGURE, bold=True, spacing=1.0)
+        textbox(s, x, TOP + 1.15, cw, 0.4, name, bold=True)
+        textbox(s, x, TOP + 1.75, cw, 1.4, quote, size=LABEL, color=MUTED, spacing=1.15)
     mascot_right(s, "phone", top=2.5, width=2.15)
 
 
@@ -437,11 +399,9 @@ def s09_quality(prs):
 - Почему SQLite в сверке? Независимый путь: другой загрузчик, другая СУБД. Ошибка импорта не повторится в проверке.
 - Как маскируете имена? Детерминированно от ID с учётом пола и только при показе. В базе ничего не меняется.
 """)
-    figs = [("57+", "автотестов, интеграционные на PostgreSQL"),
-            ("6", "блоков сверки: KPI, месяцы, сезонность, топ услуг, RFM, рекомендации"),
-            ("0", "настоящих имён врачей и пациентов на экране")]
+    figs = [("57+", "автотестов"), ("6", "блоков сверки с пересчётом"), ("0", "настоящих имён на экране")]
     for i, (v, lab) in enumerate(figs):
-        figure(s, X0 + i * 3.1, TOP + 0.15, 3.1, v, lab)
+        figure(s, X0 + i * 3.1, TOP + 0.2, 3.1, v, lab)
     mascot_right(s, "clipboard", top=2.6, width=2.3)
 
 
@@ -456,9 +416,9 @@ def s10_custdev(prs):
 - Кто отвечал? Разбивка по ролям из формы.
 - Что поменяли по итогам? Конкретные правки из ответов.
 """)
-    figs = [("—", "ответов"), ("—", "заданий без трудностей"), ("—", "SUS из 100"), ("—", "оценка профессиональности")]
+    figs = [("—", "ответов"), ("—", "заданий без трудностей"), ("—", "SUS из 100"), ("—", "профессиональность из 10")]
     for i, (v, lab) in enumerate(figs):
-        figure(s, X0 + i * 2.35, TOP + 0.15, 2.35, v, lab)
+        figure(s, X0 + i * 2.45, TOP + 0.2, 2.45, v, lab)
     textbox(s, X0, TOP + 2.15, 9.0, 1.4, "«Цитата пользователя»", color=MUTED, spacing=1.15)
     mascot_right(s, "wave", top=2.6, width=2.3)
 
@@ -466,7 +426,7 @@ def s10_custdev(prs):
 def s11_next(prs):
     s = base(prs, "Следующий шаг: подключение к МИС клиники вместо выгрузки XLS", title_w=11.6, notes="""
 Что дальше: подключить МИС клиники напрямую вместо XLS, отправлять сообщения в мессенджеры с тем же тоном, обучить модель приоритета звонков на накопленных результатах и A/B-группе.
-Слева QR на репозиторий и живое демо. Команда: Артём, бэкенд и лид; Иван, аналитика; Максим, фронтенд и продукт.
+Слева QR на репозиторий и живое демо. Команда: Артём Басянцан, бэкенд и лид; Иван Мирошкин, аналитика; Максим Чибисов, фронтенд и продукт.
 Спасибо, готовы к вопросам.
 
 Вопросы жюри:
@@ -474,25 +434,25 @@ def s11_next(prs):
 - Сколько займёт подключение к клинике? Импорт уже принимает папку файлов. Для МИС нужен адаптер, схема БД не меняется.
 """)
     for i, (img, cap) in enumerate([("qr-repo.png", "Репозиторий"), ("qr-demo.png", "Демо")]):
-        x = X0 + i * 2.55
-        picture(s, BUILD / img, x, TOP + 0.05, w=2.1, h=2.1)
-        textbox(s, x, TOP + 2.3, 2.1, 0.4, cap, bold=True)
-    for i, (name, role, key) in enumerate(TEAM):
-        x, y = 6.3 + i * 2.15, TOP + 0.35
+        x = X0 + i * 2.25
+        picture(s, BUILD / img, x, TOP + 0.05, w=1.9, h=1.9)
+        textbox(s, x, TOP + 2.3, 1.9, 0.4, cap, bold=True)
+    for i, (name, role, key, _) in enumerate(TEAM):
+        x, y = 5.55 + i * 2.4, TOP + 0.2
         photo = BUILD / f"team-{key}.png"
         if photo.exists():
             picture(s, photo, x, y, w=1.75, h=1.75)
         else:
             shape(s, MSO_SHAPE.OVAL, x, y, 1.75, 1.75, fill=PANEL, line=LINE)
-        textbox(s, x, TOP + 2.3, 2.0, 0.4, name, bold=True)
-        textbox(s, x, TOP + 2.7, 2.0, 0.4, role, size=LABEL, color=MUTED)
+        textbox(s, x, TOP + 2.3, 2.35, 0.4, name, bold=True)
+        textbox(s, x, TOP + 2.75, 2.35, 0.4, role, size=LABEL, color=MUTED)
 
 
 def build():
     prepare_assets()
     prs = Presentation()
     prs.slide_width, prs.slide_height = Emu(int(W * 914400)), Emu(int(H * 914400))
-    for make in [s01_title, s02_problem, s03_data, s04_architecture, s05_algorithm, s06_rfm, s07_tone, s08_demo,
+    for make in [s01_title, s02_problem, s03_data, s04_architecture, s06_rfm, s07_tone, s08_demo,
                  s09_quality, s10_custdev, s11_next]:
         make(prs)
     prs.save(OUT)

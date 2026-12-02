@@ -30,11 +30,6 @@
     "reliability": 114
   },
   "offers": 824,
-  "example": {
-    "patient_id": 93,
-    "visits": 7,
-    "days_without_crown": 177
-  },
   "segments": {
     "Давно не были": 623,
     "Постоянные": 463,
