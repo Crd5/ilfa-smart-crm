@@ -42,6 +42,13 @@ SEGMENT_HINTS = {
 SEGMENT_COLORS = {"high_value": "#3346D3", "regular": "#1F9C83", "one_time": "#D98E1F", "inactive": "#D9534F"}
 # Brighter twins for the dark 3D stage, where points glow.
 SEGMENT_GLOW = {"high_value": "#7C8CFF", "regular": "#34E0BC", "one_time": "#FFB84D", "inactive": "#FF6F6A"}
+# Chart theme. Views take colors from here instead of hex literals; the Altair theme "ilfa" below sets the defaults
+# (single-color marks are cobalt, quantitative color uses RAMP, legends sit under the chart).
+COLORS = {"cobalt": "#3346D3", "cobalt_ink": "#2536B8", "cobalt_soft": "#C5CDF3", "ink": "#10162B", "ink_2": "#48526E",
+          "ink_3": "#69728C", "line": "#D5DBE6", "grid": "#EDF0F5", "ok": "#138A6E", "warn": "#B76E00", "bad": "#C8403D"}
+RAMP = ["#EEF1FD", "#2536B8"]  # sequential: zero to the maximum
+# Vega labelExpr for ruble axes and legends: 185000 -> "185 000 ₽".
+RUB_LABEL = "replace(format(datum.value, ',.0f'), /,/g, ' ') + ' ₽'"
 SERIES = ["#3346D3", "#1F9C83", "#D98E1F", "#D9534F", "#7A5AD8", "#2F8FD8", "#8A93A8"]
 SERIES_GLOW = ["#7C8CFF", "#34E0BC", "#FFB84D", "#FF6F6A", "#B19BFF", "#5CC2FF", "#AEB6CC"]
 RULES = RULE_LABELS
@@ -57,14 +64,18 @@ PAGES = {
     "views/patient.py": ("Пациент", ":material/person:"),
     "views/campaign.py": ("Рассылка", ":material/campaign:"),
     "views/import_report.py": ("Импорт", ":material/upload_file:"),
+    "views/about.py": ("О проекте", ":material/info:"),
 }
 # Role: name, start screen, screens in the menu, what the role is for. Other screens are not registered at all.
 ROLES = {
     "demo": ("Демо", "views/today.py", list(PAGES), "Все экраны, чтобы пройти сценарий целиком"),
-    "admin": ("Администратор", "views/today.py", ["views/today.py", "views/patient.py"], "Звонки и карточка пациента"),
-    "marketer": ("Маркетолог", "views/campaign.py", ["views/campaign.py", "views/clinic.py", "views/patient.py"],
+    "admin": ("Администратор", "views/today.py", ["views/today.py", "views/patient.py", "views/about.py"],
+              "Звонки и карточка пациента"),
+    "marketer": ("Маркетолог", "views/campaign.py",
+                 ["views/campaign.py", "views/clinic.py", "views/patient.py", "views/about.py"],
                  "Рассылки, сегменты и карточка пациента"),
-    "chief": ("Главврач", "views/clinic.py", ["views/clinic.py", "views/patient.py", "views/import_report.py"],
+    "chief": ("Главврач", "views/clinic.py",
+              ["views/clinic.py", "views/patient.py", "views/import_report.py", "views/about.py"],
               "Аналитика клиники, пациенты и загрузка данных"),
 }
 CACHE = {"show_spinner": False, "ttl": "12h", "max_entries": 16}  # data changes only on import, which clears it
@@ -84,18 +95,29 @@ def setup() -> None:
 
 @alt.theme.register("ilfa", enable=False)
 def _altair_theme():
-    axis = {"labelColor": "#48526E", "titleColor": "#69728C", "labelFont": "Onest", "titleFont": "Onest",
-            "labelFontSize": 12, "titleFontSize": 12, "titleFontWeight": 500, "domainColor": "#D5DBE6",
-            "tickColor": "#D5DBE6", "gridColor": "#EDF0F5"}
+    axis = {"labelColor": COLORS["ink_2"], "titleColor": COLORS["ink_3"], "labelFont": "Onest", "titleFont": "Onest",
+            "labelFontSize": 12, "titleFontSize": 12, "titleFontWeight": 500, "domainColor": COLORS["line"],
+            "tickColor": COLORS["line"], "gridColor": COLORS["grid"]}
     return alt.theme.ThemeConfig({"config": {
         "background": "transparent",
         "font": "Onest",
         "view": {"stroke": None},
         "axis": axis,
         "axisX": {"grid": False},
-        "legend": {"labelFont": "Onest", "titleFont": "Onest", "labelColor": "#10162B", "titleColor": "#69728C"},
-        "range": {"category": SERIES},
+        "legend": {"labelFont": "Onest", "titleFont": "Onest", "labelColor": COLORS["ink"], "titleColor": COLORS["ink_3"],
+                   "labelFontSize": 12, "titleFontSize": 12, "titleFontWeight": 500, "orient": "bottom"},
+        "mark": {"color": COLORS["cobalt"]},
+        "bar": {"cornerRadiusTopLeft": 3, "cornerRadiusTopRight": 3},
+        "circle": {"stroke": "#FFFFFF", "strokeWidth": 1},
+        "range": {"category": SERIES, "ramp": RAMP, "heatmap": RAMP},
     }})
+
+
+def skeleton(height: int):
+    """A grey placeholder of the block's height while its data loads; fill it with `with slot.container():`."""
+    slot = st.empty()
+    slot.html(f'<div class="skeleton" style="height:{height}px" aria-busy="true" aria-label="Загрузка"></div>')
+    return slot
 
 
 # Shell

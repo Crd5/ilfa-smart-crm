@@ -166,15 +166,15 @@ with st.container(key="card_patient_timeline"):
     top = float(timeline["amount"].max() or 0)
     # Legend of circle sizes in rubles: up to three round sums under the largest visit.
     steps = sorted({_round_sum(top * share) for share in (0.15, 0.5, 1)} - {0}) if top else []
-    chart = alt.Chart(timeline).mark_circle(color="#3346D3", opacity=0.85, stroke="#FFFFFF", strokeWidth=1).encode(
+    chart = alt.Chart(timeline).mark_circle(opacity=0.85).encode(
         x=alt.X("visit_date:T", title=None, axis=alt.Axis(format="%d.%m.%y", tickCount=6)),
         y=alt.Y("category:N", title=None, sort=alt.EncodingSortField("amount", op="sum", order="descending"),
                 axis=alt.Axis(ticks=False, domain=False, labelLimit=170)),
         size=alt.Size("amount:Q", scale=alt.Scale(range=[40, 700], domain=[0, max(top, 1)]),
-                      legend=alt.Legend(title="Сумма визита", orient="bottom", direction="horizontal", values=steps,
-                                        labelExpr="replace(format(datum.value, ',.0f'), /,/g, ' ') + ' ₽'",
-                                        symbolFillColor="#3346D3", symbolStrokeColor="#FFFFFF", symbolOpacity=0.85,
-                                        titleOrient="left", titleAnchor="middle", labelFontSize=12)),
+                      legend=alt.Legend(title="Сумма визита", direction="horizontal", values=steps,
+                                        labelExpr=ui.RUB_LABEL,
+                                        symbolFillColor=ui.COLORS["cobalt"], symbolStrokeColor="#FFFFFF", symbolOpacity=0.85,
+                                        titleOrient="left", titleAnchor="middle")),
         tooltip=[alt.Tooltip("visit_date:T", title="Дата", format="%d.%m.%Y"),
                  alt.Tooltip("category:N", title="Направление"), alt.Tooltip("services:N", title="Услуги"),
                  alt.Tooltip("amount:Q", title="Сумма, ₽", format=",.0f")],

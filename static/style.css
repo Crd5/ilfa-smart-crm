@@ -61,6 +61,32 @@ p, li { text-wrap: pretty; }
 [data-testid="stSidebarNav"] a[aria-current="page"] span { color: var(--cobalt-ink); font-weight: 600; }
 .side-label { font-size: .78rem; color: var(--ink-3); margin: 0; }
 
+/* About: features, the data flow, the team */
+[class*="st-key-about_"] { border-top: 1px solid var(--line-soft); padding-top: .8rem; gap: .35rem; }
+.feature b { display: block; font-weight: 640; color: var(--ink); }
+.feature p { margin: .2rem 0 0; color: var(--ink-2); font-size: .92rem; line-height: 1.5; max-width: 75ch; }
+.flow { list-style: none; margin: 0 !important; padding: 0 !important; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem;
+  counter-reset: step; }
+.flow li { counter-increment: step; background: var(--ground); border-radius: 10px; padding: .75rem .8rem; position: relative; }
+.flow li::before { content: counter(step); display: block; font-size: .74rem; font-weight: 650; color: var(--cobalt); }
+.flow li + li::after { content: ""; position: absolute; left: -.42rem; top: 50%; width: .34rem; height: 2px; background: #C5CDF3; }
+.flow b { display: block; font-size: .88rem; font-weight: 640; color: var(--ink); line-height: 1.3; }
+.flow span { display: block; margin-top: .25rem; font-size: .78rem; color: var(--ink-3); line-height: 1.4; }
+.team { margin: 0; font-size: 1.15rem; font-weight: 640; color: var(--ink); }
+@media (max-width: 1000px) {
+  .flow { grid-template-columns: 1fr; }
+  .flow li { display: grid; grid-template-columns: 1.4rem 1fr; column-gap: .5rem; }
+  .flow li::before { grid-row: span 2; font-size: .9rem; }
+  .flow li + li::after { left: 1.05rem; top: -.42rem; width: 2px; height: .34rem; }
+}
+
+/* Loading placeholder for a block whose data is still being computed */
+.skeleton { border-radius: var(--radius); background: linear-gradient(100deg, #E7EBF2 40%, #F1F4F9 50%, #E7EBF2 60%) 0 0 / 300% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: skeleton 1.3s ease-in-out infinite; }
+  @keyframes skeleton { from { background-position: 100% 0; } to { background-position: 0 0; } }
+}
+
 /* Page head */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .page-head h1 { font-size: 1.85rem; font-weight: 680 !important; line-height: 1.1; margin: 0; padding: 0; }

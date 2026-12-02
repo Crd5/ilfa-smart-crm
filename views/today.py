@@ -8,39 +8,43 @@ day = ui.as_of()
 ui.header("Сегодня", "Сколько денег ждут и кому звонить первым.")
 
 ui.anchor("top")
+# On a cold cache the offers take seconds: placeholders keep the layout instead of a blank page.
+hero_slot, kpi_slot = ui.skeleton(470), ui.skeleton(124)
 offers = ui.offers(day)
 open_work = offers[offers["rule"].isin(["unfinished", "stage_review"])]
 
 total, count = open_work["expected_payment"].sum(), len(open_work)
 by_kind = (open_work.groupby("signal").agg(n=("patient_id", "size"), total=("expected_payment", "sum"))
            .sort_values("total", ascending=False))
-ui.hero(
-    total=float(total) / 1_000_000, decimals=1, unit="млн ₽", label="Ждут оплаты за начатое лечение",
-    caption=f"{count} {ui.plural(count, 'пациент', 'пациента', 'пациентов')} с незавершённым лечением. "
-            "Список звонков ниже отсортирован по сумме.",
-    rows=[[kind, int(n), ui.money(amount, short=True), float(amount), ui.SERIES_GLOW[i % len(ui.SERIES_GLOW)]]
-          for i, (kind, (n, amount)) in enumerate(by_kind.iterrows())],
-    image="mascot-hero.png",
-)
+with hero_slot.container():
+    ui.hero(
+        total=float(total) / 1_000_000, decimals=1, unit="млн ₽", label="Ждут оплаты за начатое лечение",
+        caption=f"{count} {ui.plural(count, 'пациент', 'пациента', 'пациентов')} с незавершённым лечением. "
+                "Список звонков ниже отсортирован по сумме.",
+        rows=[[kind, int(n), ui.money(amount, short=True), float(amount), ui.SERIES_GLOW[i % len(ui.SERIES_GLOW)]]
+              for i, (kind, (n, amount)) in enumerate(by_kind.iterrows())],
+        image="mascot-hero.png",
+    )
 
 first, last = ui.archive_range() or (day, day)
 end = max(first, min(day, last))  # every number on the screen uses the same analysis date
 dash = ui.dashboard(first, end)
 kpis, monthly = dash["kpis"], dash["monthly"]
 inactive = int(ui.segments(day)["is_inactive"].sum())
-ui.kpis([
-    {"value": ui.money(kpis["revenue"], short=True), "label": "выручка за год" if end == last else f"выручка по {end:%d.%m.%Y}",
-     "hint": "Сумма всех визитов в архиве до даты анализа. Линия: выручка по месяцам, процент: последний месяц к предыдущему.",
-     **ui.trend(monthly, "revenue")},
-    {"value": ui.number(kpis["patient_count"]), "label": "пациентов",
-     "hint": "Уникальные пары «фамилия + имя» с хотя бы одним визитом. Линия: пациенты с визитом в каждом месяце.",
-     **ui.trend(monthly, "patient_count")},
-    {"value": ui.money(kpis["average_check"]), "label": "средний чек",
-     "hint": "Выручка, делённая на число визитов с услугами. Линия: средний чек по месяцам.",
-     **ui.trend(monthly, "average_check")},
-    {"value": ui.number(inactive), "label": "не были полгода",
-     "hint": "Последний визит 180 дней назад и раньше. Им предлагаем вернуться."},
-])
+with kpi_slot.container():
+    ui.kpis([
+        {"value": ui.money(kpis["revenue"], short=True), "label": "выручка за год" if end == last else f"выручка по {end:%d.%m.%Y}",
+         "hint": "Сумма всех визитов в архиве до даты анализа. Линия: выручка по месяцам, процент: последний месяц к предыдущему.",
+         **ui.trend(monthly, "revenue")},
+        {"value": ui.number(kpis["patient_count"]), "label": "пациентов",
+         "hint": "Уникальные пары «фамилия + имя» с хотя бы одним визитом. Линия: пациенты с визитом в каждом месяце.",
+         **ui.trend(monthly, "patient_count")},
+        {"value": ui.money(kpis["average_check"]), "label": "средний чек",
+         "hint": "Выручка, делённая на число визитов с услугами. Линия: средний чек по месяцам.",
+         **ui.trend(monthly, "average_check")},
+        {"value": ui.number(inactive), "label": "не были полгода",
+         "hint": "Последний визит 180 дней назад и раньше. Им предлагаем вернуться."},
+    ])
 
 ui.anchor("calls")
 # Open treatment first (both rules), then the largest expected payment, then everyone else by priority.
