@@ -2,8 +2,9 @@
 Styles live in static/style.css (page) and static/<component>.css (components)."""
 
 import functools
+import os
 import threading
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from html import escape
 from urllib.parse import quote
 from pathlib import Path
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from src.analytics import (NO_RETURN, get_cohorts, get_daily_visits, get_dashboard, get_month_direction,
                            get_segments, get_treatment_flows)
-from src.calls import latest_calls, patient_calls, reset_calls, save_call
+from src.calls import call_counts, latest_calls, patient_calls, reset_calls, save_call
 from src.db.connection import get_engine
 from src.db.models import ImportRun, Visit
 from src.patients import get_patient_history, search_patients
@@ -128,12 +129,11 @@ def topbar() -> None:
             st.date_input("Дата анализа", key="as_of_input", format="DD.MM.YYYY",
                           on_change=lambda: st.session_state.update(as_of=st.session_state.as_of_input))
             st.caption("Архив до 30.09.2026. Дата позже покажет, кому пора напомнить о визите.")
-            if "views/today.py" in pages:
-                if st.button("Сбросить демо", icon=":material/restart_alt:", width="stretch",
-                             help="Удалит сохранённые результаты звонков, чтобы пройти сценарий заново. "
-                                  "Данные пациентов не меняются."):
+            if "views/today.py" in pages and os.environ.get("ILFA_DEMO_ALLOW_RESET") == "1":
+                if st.button("Удалить результаты звонков", icon=":material/restart_alt:", width="stretch",
+                             help="Сбросить демо: удалит все сохранённые результаты звонков, чтобы пройти сценарий "
+                                  "заново. Данные пациентов не меняются."):
                     removed = reset_demo()
-                    st.session_state.pop("saved_at", None)
                     for key in [key for key in st.session_state if str(key).startswith("call_")]:
                         del st.session_state[key]
                     st.toast(f"Удалено результатов: {removed}.", icon=":material/check:")
@@ -336,6 +336,14 @@ def warm_up() -> threading.Thread:
 def calls_state() -> pd.DataFrame:
     with Session(get_engine()) as session:
         return latest_calls(session=session)
+
+
+def calls_today() -> tuple[int, int]:
+    today = date.today()
+    start = datetime.combine(today, time.min).astimezone()
+    end = datetime.combine(today + timedelta(days=1), time.min).astimezone()
+    with Session(get_engine()) as session:
+        return call_counts(start, end, ROLES[role()][0], session=session)
 
 
 def calls_of(patient_id: int) -> pd.DataFrame:

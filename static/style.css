@@ -17,6 +17,9 @@ input, textarea { caret-color: var(--cobalt); }
 a { text-underline-offset: .18em; }
 .num, .kpi b, .call, .plain td, [data-testid="stSliderThumbValue"], [data-testid="stNumberInputField"] {
   font-feature-settings: "tnum" 1; }
+/* Slider value box is 12 px wide on a phone, so "120" broke into a column of digits */
+[data-testid="stSliderThumbValue"] { width: max-content; }
+[data-testid="stSliderThumbValue"] p { white-space: nowrap; }
 
 /* Shell */
 .stApp { background: var(--ground); }
@@ -227,8 +230,7 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
 /* 390 */
 @media (max-width: 640px) {
   .st-key-topbar { right: 68px; }
-  [data-testid="stPopoverBody"] { max-width: min(22rem, calc(100vw - 1rem)) !important; }
-.st-key-topbar button em { display: none; }
+  .st-key-topbar button em { display: none; }
   .block-container { padding-top: 5.2rem; padding-left: 1rem; padding-right: 1rem; }
   .page-head h1 { font-size: 1.55rem; }
   [class*="st-key-card_"] { padding: 1rem; }

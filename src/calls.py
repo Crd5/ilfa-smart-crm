@@ -7,7 +7,7 @@ The table appears through `Base.metadata.create_all()` without touching others.
 from datetime import datetime
 
 import pandas as pd
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from src.db.models import CallResult
@@ -42,6 +42,15 @@ def latest_calls(*, session: Session) -> pd.DataFrame:
         .order_by(CallResult.patient_id, CallResult.called_at.desc(), CallResult.id.desc())
     )
     return _frame(statement, session)
+
+
+def call_counts(start: datetime, end: datetime, role: str, *, session: Session) -> tuple[int, int]:
+    """Count call events and bookings for a role in the given time range."""
+    total, booked = session.execute(
+        select(func.count(), func.count().filter(CallResult.outcome == "Записался"))
+        .where(CallResult.role == role, CallResult.called_at >= start, CallResult.called_at < end)
+    ).one()
+    return total, booked
 
 
 def patient_calls(patient_id: int, *, session: Session) -> pd.DataFrame:
