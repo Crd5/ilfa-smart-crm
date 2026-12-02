@@ -13,6 +13,7 @@ from src.db.models import Doctor, Patient, Service, Visit, VisitService
 from src.importer import catalog_ids
 
 START = date(2026, 1, 1)
+PUBLIC_START = date(2025, 10, 1)
 AS_OF = date(2026, 9, 30)
 CHECKUP = "Консультация"
 HYGIENE = "Профессиональная гигиена"
@@ -63,6 +64,29 @@ def open_histories(cases, rng):
                 for offset, (service, price) in enumerate(treatment)
             ]
 
+def varied_histories():
+    rng = Random(20260930)
+    for index in range(1_631):
+        count = rng.choices((1, 2, 3, 4, 5, 6, 8, 12), weights=(30, 23, 18, 13, 8, 4, 3, 1))[0]
+        recency = rng.randrange(180, 354) if index < 562 else rng.randrange(180)
+        last = (AS_OF - PUBLIC_START).days - recency
+        previous = rng.sample(range(max(0, last - 210), last), min(count - 1, last))
+        preferred = rng.choices(ROUTINE, weights=(3, 4, 6, 5, 4, 5, 3, 3))[0]
+        history = []
+        for day in sorted(previous) + [last]:
+            service, base_price = preferred if rng.random() < .65 else rng.choice(ROUTINE)
+            if service in (FILLING, CROWN, IMPLANT_CROWN):
+                # Vary around the reference price used to estimate the next treatment stage.
+                multiplier = rng.uniform(.72, 1.28)
+            else:
+                multiplier = rng.uniform(.40, 1.28)
+                if service == "Установка брекетов":
+                    base_price = 45_000
+            price = round(base_price * multiplier / 50) * 50
+            history.append((PUBLIC_START + timedelta(days=day), service, price, None))
+        yield history
+
+
 def demo_histories():
     rng = Random(817)
     yield from open_histories(OPEN_CASES, rng)
@@ -80,6 +104,7 @@ def demo_histories():
 
     # Keep the first batch in its original order so previously loaded visits keep their IDs.
     yield from open_histories(ADDITIONAL_OPEN_CASES, rng)
+    yield from varied_histories()
 
 
 def seed_public_demo(session: Session) -> int:
@@ -124,7 +149,7 @@ def main() -> None:
             from src.personalization import get_offers
 
             inserted = seed_public_demo(session)
-            kpis = get_dashboard(START, AS_OF, session=session)["kpis"]
+            kpis = get_dashboard(PUBLIC_START, AS_OF, session=session)["kpis"]
             offers = get_offers(AS_OF, session=session)
             active = offers[offers["rule"].isin(("unfinished", "stage_review"))]
             print(f"Preview: visits added={inserted}; patients={kpis['patient_count']}; "

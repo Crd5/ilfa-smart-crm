@@ -14,7 +14,11 @@ export default function ({ parentElement, data }) {
       <table>${data.rows.map(([kind, n, sum, , color]) =>
         `<tr style="--c:${color}"><td>${esc(kind)}</td><td class="n">${n}</td><td class="sum">${esc(sum)}</td></tr>`).join("")}</table>
     </div>
-    <div class="stage"><div class="floor"></div>
+    <div class="stage">
+      <i class="orb orb-wide" aria-hidden="true"></i>
+      <i class="orb orb-top" aria-hidden="true"></i>
+      <i class="orb orb-low" aria-hidden="true"></i>
+      <div class="floor"></div>
       <button class="buddy" type="button" aria-label="Подсказка Моляра Моляровича"><img src="app/static/${data.image}" alt=""></button>
       <p class="say" role="status"></p></div>`;
 
@@ -35,6 +39,8 @@ export default function ({ parentElement, data }) {
   const value = root.querySelector(".value");
   const figure = buddy.querySelector("img");
   const floor = root.querySelector(".floor");
+  const orbs = root.querySelectorAll(".orb");
+  const depth = [22, 12, 26];
   const start = performance.now();
   let frame = 0;
   let counting = !preference.matches;
@@ -54,6 +60,7 @@ export default function ({ parentElement, data }) {
     if (preference.matches) {
       x = y = 0;
       figure.style.transform = floor.style.transform = "";
+      orbs.forEach((orb) => orb.style.transform = "");
       return;
     }
 
@@ -66,6 +73,9 @@ export default function ({ parentElement, data }) {
     }
     figure.style.transform = `translate(${x * 10}px, ${y * 6}px) rotateY(${x * 16}deg) rotateX(${-y * 8}deg)`;
     floor.style.transform = `translateX(${x * 14}px) scaleX(${1 - Math.abs(x) * .12})`;
+    orbs.forEach((orb, index) => {
+      orb.style.transform = `translate(${x * depth[index]}px, ${y * depth[index]}px)`;
+    });
     if (counting || moving) schedule();
   }
 

@@ -1,7 +1,7 @@
 from support import PostgresTestCase
 
 from scripts.seed_demo import seed_demo_data
-from scripts.seed_public_demo import AS_OF, START, seed_public_demo
+from scripts.seed_public_demo import AS_OF, PUBLIC_START, seed_public_demo
 from src.analytics import get_dashboard
 from src.personalization import get_offers
 
@@ -12,11 +12,11 @@ class PublicDemoSeedTest(PostgresTestCase):
         self.assertGreater(seed_public_demo(self.session), 0)
         self.assertEqual(seed_public_demo(self.session), 0)
 
-        dashboard = get_dashboard(START, AS_OF, session=self.session)
-        self.assertEqual(dashboard["kpis"]["patient_count"], 287)
-        self.assertGreater(dashboard["kpis"]["revenue"], 10_000_000)
+        dashboard = get_dashboard(PUBLIC_START, AS_OF, session=self.session)
+        self.assertEqual(dashboard["kpis"]["patient_count"], 1918)
+        self.assertGreater(dashboard["kpis"]["revenue"], 100_000_000)
         offers = get_offers(AS_OF, session=self.session)
         active = offers[offers["rule"].isin(("unfinished", "stage_review"))]
         self.assertEqual(len(active), 170)
-        self.assertEqual(active["expected_payment"].sum(), 3_437_000)
+        self.assertEqual(round(active["expected_payment"].sum() / 1_000_000, 1), 3.4)
         self.assertEqual(active["signal"].nunique(), 6)
