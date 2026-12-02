@@ -20,7 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from src.analytics import get_dashboard, get_segments
-from src.recommendations import get_recommendations
+from src.personalization import get_recommendations
 
 
 ZERO = Decimal("0.00")
