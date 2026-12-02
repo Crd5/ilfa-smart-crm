@@ -16,7 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.analytics import get_segments, visit_services, visits
-from src.db.models import Service, Visit, VisitService
+from src.db.models import Patient, Service, Visit, VisitService
+from src.names import display_name
 
 # The first matching category wins, so the order matters:
 # "ортодонтический миниимплантат" is orthodontics, not implantation.
@@ -445,4 +446,6 @@ def get_offers(as_of: date, *, session: Session) -> pd.DataFrame:
             labels.append("")
     offers["expected_payment"] = pd.Series(payments, index=offers.index, dtype="int64")
     offers["signal"] = labels
+    sexes = dict(session.execute(select(Patient.id, Patient.sex)).all())
+    offers.insert(1, "full_name", [display_name(pid, sexes.get(pid)) for pid in offers["patient_id"]])
     return offers
