@@ -3,7 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import Connection, Engine, URL, create_engine
+from sqlalchemy import Connection, Engine, URL, create_engine, text
 
 from src.db.models import Base
 
@@ -28,3 +28,10 @@ def get_engine() -> Engine:
 
 def create_schema(bind: Engine | Connection) -> None:
     Base.metadata.create_all(bind)
+    # call_results may exist from an earlier version without the message column.
+    statement = text("ALTER TABLE call_results ADD COLUMN IF NOT EXISTS message TEXT")
+    if isinstance(bind, Connection):
+        bind.execute(statement)
+    else:
+        with bind.begin() as connection:
+            connection.execute(statement)

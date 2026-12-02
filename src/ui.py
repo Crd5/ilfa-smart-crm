@@ -11,11 +11,14 @@ import streamlit as st
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from src.analytics import get_dashboard, get_segments
+from src.analytics import (NO_RETURN, get_cohorts, get_daily_visits, get_dashboard, get_month_direction,
+                           get_segments, get_treatment_flows)
+from src.calls import latest_calls, patient_calls, reset_calls, save_call
 from src.db.connection import get_engine
-from src.db.models import ImportRun, Patient, Visit
+from src.db.models import ImportRun, Visit
 from src.patients import get_patient_history, search_patients
-from src.personalization import TONES, get_offers, load_history
+from src.patients import patient_names as display_names
+from src.personalization import RULE_LABELS, TONES, get_offers, load_history
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
 ARCHIVE_END = date(2026, 9, 30)
@@ -37,15 +40,10 @@ SEGMENT_COLORS = {"high_value": "#3346D3", "regular": "#1F9C83", "one_time": "#D
 SEGMENT_GLOW = {"high_value": "#7C8CFF", "regular": "#34E0BC", "one_time": "#FFB84D", "inactive": "#FF6F6A"}
 SERIES = ["#3346D3", "#1F9C83", "#D98E1F", "#D9534F", "#7A5AD8", "#2F8FD8", "#8A93A8"]
 SERIES_GLOW = ["#7C8CFF", "#34E0BC", "#FFB84D", "#FF6F6A", "#B19BFF", "#5CC2FF", "#AEB6CC"]
-RULES = {
-    "stage_review": "Открытый этап лечения",
-    "unfinished": "Лечение не завершено",
-    "implant_hygiene": "Гигиена после импланта",
-    "hygiene_only": "Только гигиена",
-    "inactive": "Давно не были",
-}
+RULES = RULE_LABELS
 RULE_COLORS = {"stage_review": "#3346D3", "unfinished": "#D9534F", "implant_hygiene": "#1F9C83",
-               "hygiene_only": "#2F8FD8", "inactive": "#8A93A8"}
+               "treatment_control": "#7A5AD8", "kids_checkup": "#D98E1F", "hygiene_only": "#2F8FD8",
+               "hygiene_recall": "#2F8FD8", "one_visit": "#69728C", "inactive": "#8A93A8"}
 TONE_LABELS = TONES
 MONTHS = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
 
@@ -225,10 +223,7 @@ def segments(day: date) -> pd.DataFrame:
 @st.cache_data(show_spinner=False, ttl="10m")
 def offers(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
-        result = get_offers(day, session=session)
-    if "full_name" in result:
-        return result
-    return result.merge(patient_names(), on="patient_id", how="left")
+        return get_offers(day, session=session)
 
 
 @st.cache_data(show_spinner=False, ttl="10m")
@@ -240,20 +235,53 @@ def history(day: date) -> pd.DataFrame:
 @st.cache_data(show_spinner=False, ttl="10m")
 def patient_names() -> pd.DataFrame:
     with Session(get_engine()) as session:
-        return pd.DataFrame(session.execute(select(Patient.id, Patient.full_name)).all(),
-                            columns=["patient_id", "full_name"])
+        return display_names(session=session)
 
 
 @st.cache_data(show_spinner=False, ttl="10m")
 def month_direction(start: date, end: date) -> pd.DataFrame:
-    """Revenue by month and treatment direction: columns month, category, revenue."""
-    lines = history(end)
-    lines = lines[lines["visit_date"] >= start]
-    if lines.empty:
-        return pd.DataFrame(columns=["month", "category", "revenue"])
-    frame = lines.assign(month=pd.to_datetime(lines["visit_date"]).dt.to_period("M").dt.to_timestamp(),
-                         revenue=pd.to_numeric(lines["amount"]).astype(float))
-    return frame.groupby(["month", "category"], as_index=False)["revenue"].sum()
+    with Session(get_engine()) as session:
+        return get_month_direction(start, end, session=session)
+
+
+@st.cache_data(show_spinner=False, ttl="10m")
+def cohorts(day: date) -> pd.DataFrame:
+    with Session(get_engine()) as session:
+        return get_cohorts(day, session=session)
+
+
+@st.cache_data(show_spinner=False, ttl="10m")
+def treatment_flows(day: date) -> pd.DataFrame:
+    with Session(get_engine()) as session:
+        return get_treatment_flows(day, session=session)
+
+
+@st.cache_data(show_spinner=False, ttl="10m")
+def daily_visits(start: date, end: date) -> pd.DataFrame:
+    with Session(get_engine()) as session:
+        return get_daily_visits(start, end, session=session)
+
+
+# Call results live in the database (not cached: every user sees fresh state).
+
+def calls_state() -> pd.DataFrame:
+    with Session(get_engine()) as session:
+        return latest_calls(session=session)
+
+
+def calls_of(patient_id: int) -> pd.DataFrame:
+    with Session(get_engine()) as session:
+        return patient_calls(patient_id, session=session)
+
+
+def store_call(patient_id: int, outcome: str, message: str | None = None):
+    with Session(get_engine()) as session:
+        return save_call(patient_id, outcome, ROLES[role()][0], session=session, message=message)
+
+
+def reset_demo() -> int:
+    with Session(get_engine()) as session:
+        return reset_calls(session=session)
 
 
 def patient_card(patient_id: int) -> dict | None:
