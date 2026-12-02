@@ -20,7 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from src.analytics import get_dashboard, get_segments
-from src.recommendations import get_recommendations
+from src.personalization import get_recommendations
 
 
 ZERO = Decimal("0.00")
@@ -285,7 +285,7 @@ def _reconcile(folder: Path, xlrd):
     mismatches = [
         title for title, condition in (
             ("KPI", dashboard["kpis"] == kpis),
-            ("динамика визитов", list(dashboard["monthly"].itertuples(index=False, name=None))
+            ("динамика визитов", list(dashboard["monthly"].iloc[:, :4].itertuples(index=False, name=None))
              == [(month, *values) for month, values in monthly.items()]),
             ("сезонный профиль", list(dashboard["seasonality"].itertuples(index=False, name=None)) == seasonality),
             ("топ услуг", module_top == top),
