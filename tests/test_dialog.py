@@ -16,7 +16,7 @@ class DialogTest(TestCase):
 
     def test_price_question_uses_expected_payment(self):
         reply = next_reply({"rule": "stage_review", "tone": "care", "expected_payment": 54300}, "Сколько стоит?")
-        self.assertIn("54 000 ₽", reply)
+        self.assertIn("54 000 ₽", reply.replace("\xa0", " "))
         self.assertIn("консультацию", reply)
         self.assertNotIn("₽", next_reply({"rule": "one_visit", "tone": "care", "expected_payment": 0}, "Сколько стоит?"))
 
