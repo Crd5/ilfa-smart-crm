@@ -1,19 +1,11 @@
-import json
-import tempfile
-from pathlib import Path
-
 import pandas as pd
 import streamlit as st
-from sqlalchemy.orm import Session
 
 from src import ui
-from src.db.connection import get_engine
-from src.importer import import_folder
 
-ui.header("Импорт", "Загрузка XLS-карточек и качество данных.")
+ui.header("Импорт", "История импорта XLS-карточек и качество данных.")
 ui.companion([
     {"anchor": "import-summary", "pose": "wave", "text": "Сверьте число файлов и новых визитов с выгрузкой клиники."},
-    {"anchor": "import-upload", "pose": "clipboard", "text": "Выберите XLS-карточки. Уже загруженные визиты будут пропущены."},
     {"anchor": "import-quality", "pose": "think", "text": "Проверьте долю строк без направления и визитов без услуг."},
 ], faq=[
     ("Что будет с дублями?", "Каждый файл узнаю по SHA-256 и номеру карточки. Повторная загрузка добавит 0 визитов."),
@@ -48,41 +40,10 @@ if runs:
          "color": "#C8403D" if last.errors else None, "hint": "Файлы, которые не удалось прочитать. Остальные загружены."},
     ])
     st.html(f'<p class="note">Последняя загрузка {last.started_at:%d.%m.%Y в %H:%M}: {run_summary(last)}</p>')
-    errors = json.loads(last.error_details)
-    if errors:
-        with st.container(key="card_import_errors"):
-            ui.panel_head("Файлы с ошибкой", f"{len(errors)}")
-            st.dataframe(pd.DataFrame(errors).rename(columns={"file": "Файл", "error": "Ошибка"}), hide_index=True,
-                         width="stretch")
 else:
-    ui.mascot_status("clipboard", "Загрузок пока нет.", "Выберите XLS-карточки в форме ниже.")
+    ui.mascot_status("clipboard", "Загрузок пока нет.")
 
-ui.anchor("import-upload")
-with st.container(key="card_import_upload"):
-    ui.panel_head("Загрузить новые карточки", "только .xls из медицинской системы")
-    st.html('<p class="note">Можно выбрать сразу всю папку выгрузки. Уже загруженные карточки пропускаются, '
-            'битые файлы попадают в отчёт и не мешают остальным.</p>')
-    files = st.file_uploader("XLS-карточки визитов", type=["xls"], accept_multiple_files=True,
-                             label_visibility="collapsed")
-    if files and st.button(f"Загрузить {len(files)} {ui.plural(len(files), 'файл', 'файла', 'файлов')}", type="primary"):
-        with st.spinner("Читаю карточки…"):
-            with tempfile.TemporaryDirectory() as folder:
-                # A subfolder per file: two uploads with the same name must not overwrite each other.
-                for index, file in enumerate(files):
-                    target = Path(folder, str(index), Path(file.name).name)
-                    target.parent.mkdir()
-                    target.write_bytes(file.getvalue())
-                with Session(get_engine(), expire_on_commit=False) as session, session.begin():
-                    run = import_folder(Path(folder), session)
-        st.cache_data.clear()
-        st.session_state["import_result"] = (run.errors, run_summary(run))
-        st.rerun()
-    if result := st.session_state.pop("import_result", None):
-        errors, summary = result
-        if errors:
-            st.warning(summary)
-        else:
-            ui.mascot_status("wave", "Карточки загружены.", summary)
+st.info("На демо доступен отчёт об импорте. XLS-карточки загружает оператор на сервере.")
 
 ui.anchor("import-quality")
 lines = ui.history(ui.as_of())

@@ -145,7 +145,7 @@ def call_dialog(pid: int, offer: pd.Series, has_offer: bool) -> None:
             st.toast(f"Сохранено ✓ {ui.local_time(saved):%H:%M}", icon=":material/check:")
         log = ui.calls_of(pid)
         if log.empty:
-            st.html('<p class="note">Звонков этому пациенту ещё не было. Результат сохранится в базе и появится здесь.</p>')
+            st.html('<p class="note">Звонков этому пациенту ещё не было. Сохранённый результат появится здесь до конца сессии.</p>')
         else:
             last_saved = ui.local_time(log.iloc[0]["called_at"])
             st.html(f'<p class="side-label">История звонков · <span class="saved-at" style="display:inline">Сохранено ✓ {last_saved:%H:%M}</span></p>'

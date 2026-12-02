@@ -4,7 +4,7 @@ Styles live in static/style.css (page) and static/<component>.css (components)."
 import functools
 import os
 import threading
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 from html import escape
 from urllib.parse import quote
 from pathlib import Path
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from src.analytics import (NO_RETURN, get_cohorts, get_daily_visits, get_dashboard, get_month_direction,
                            get_segments, get_treatment_flows)
-from src.calls import call_counts, latest_calls, patient_calls, reset_calls, save_call
+from src.calls import CALL_COLUMNS, PATIENT_CALL_COLUMNS
 from src.db.connection import get_engine
 from src.db.models import ImportRun, Visit
 from src.patients import get_patient_history, search_patients
@@ -76,9 +76,9 @@ ROLES = {
                  "Рассылки, сегменты и карточка пациента"),
     "chief": ("Главврач", "views/clinic.py",
               ["views/clinic.py", "views/patient.py", "views/import_report.py", "views/about.py"],
-              "Аналитика клиники, пациенты и загрузка данных"),
+              "Аналитика клиники, пациенты и отчёт об импорте"),
 }
-CACHE = {"show_spinner": False, "ttl": "12h", "max_entries": 16}  # data changes only on import, which clears it
+CACHE = {"show_spinner": False, "ttl": "12h", "max_entries": 16}  # Restart the app after a CLI import to refresh cached data.
 
 
 @functools.cache
@@ -153,8 +153,7 @@ def topbar() -> None:
             st.caption("Архив до 30.09.2026. Дата позже покажет, кому пора напомнить о визите.")
             if "views/today.py" in pages and os.environ.get("ILFA_DEMO_ALLOW_RESET") == "1":
                 if st.button("Удалить результаты звонков", icon=":material/restart_alt:", width="stretch",
-                             help="Сбросить демо: удалит все сохранённые результаты звонков, чтобы пройти сценарий "
-                                  "заново. Данные пациентов не меняются."):
+                             help="Очистить историю звонков текущей сессии и пройти сценарий заново."):
                     removed = reset_demo()
                     for key in [key for key in st.session_state if str(key).startswith("call_")]:
                         del st.session_state[key]
@@ -353,34 +352,41 @@ def warm_up() -> threading.Thread:
     return thread
 
 
-# Call results live in the database (not cached: every user sees fresh state).
+# Keep the demo history inside one Streamlit session, across pages and role changes.
 
 def calls_state() -> pd.DataFrame:
-    with Session(get_engine()) as session:
-        return latest_calls(session=session)
+    calls = pd.DataFrame(st.session_state.get("demo_calls", []), columns=CALL_COLUMNS)
+    return calls.drop_duplicates("patient_id", keep="last")
 
 
 def calls_today() -> tuple[int, int]:
     today = date.today()
-    start = datetime.combine(today, time.min).astimezone()
-    end = datetime.combine(today + timedelta(days=1), time.min).astimezone()
-    with Session(get_engine()) as session:
-        return call_counts(start, end, ROLES[role()][0], session=session)
+    current_role = ROLES[role()][0]
+    calls = [call for call in st.session_state.get("demo_calls", [])
+             if call["called_at"].date() == today and call["role"] == current_role]
+    return len(calls), sum(call["outcome"] == "Записался" for call in calls)
 
 
 def calls_of(patient_id: int) -> pd.DataFrame:
-    with Session(get_engine()) as session:
-        return patient_calls(patient_id, session=session)
+    calls = [call for call in reversed(st.session_state.get("demo_calls", []))
+             if call["patient_id"] == patient_id]
+    return pd.DataFrame(calls, columns=PATIENT_CALL_COLUMNS)
 
 
-def store_call(patient_id: int, outcome: str, message: str | None = None):
-    with Session(get_engine()) as session:
-        return save_call(patient_id, outcome, ROLES[role()][0], session=session, message=message)
+def store_call(patient_id: int, outcome: str, message: str | None = None) -> datetime:
+    now = datetime.now().astimezone()
+    st.session_state.setdefault("demo_calls", []).append({
+        "patient_id": int(patient_id),
+        "outcome": outcome,
+        "role": ROLES[role()][0],
+        "message": message,
+        "called_at": now,
+    })
+    return now
 
 
 def reset_demo() -> int:
-    with Session(get_engine()) as session:
-        return reset_calls(session=session)
+    return len(st.session_state.pop("demo_calls", []))
 
 
 def patient_card(patient_id: int) -> dict | None:

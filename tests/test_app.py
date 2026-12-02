@@ -44,22 +44,6 @@ class AppSmokeTest(unittest.TestCase):
                 app.switch_page(page).run()
                 self.assertFalse(app.exception, [e.value for e in app.exception])
 
-    def test_pages_render_with_saved_calls(self):
-        from src.calls import save_call
-        from src.db.models import Patient
-
-        with Session(self.engine) as session:
-            patient_id = session.query(Patient.id).order_by(Patient.id).first()[0]
-            save_call(patient_id, "Записался", "Администратор", session=session)
-            save_call(patient_id, "Перезвонить", "Администратор", session=session, message="Пациент: Позже")
-        app = AppTest.from_file("../app.py", default_timeout=60)
-        app.session_state["patient_id"] = patient_id
-        app.run()
-        for page in PAGES:
-            with self.subTest(page=page):
-                app.switch_page(page).run()
-                self.assertFalse(app.exception, [e.value for e in app.exception])
-
     def test_roles_register_only_their_screens(self):
         from src import ui
 
@@ -82,21 +66,6 @@ class AppSmokeTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         app.switch_page(page)
 
-    def test_today_counts_repeat_calls_even_after_another_role_calls(self):
-        from src.calls import save_call
-        from src.db.models import Patient
-
-        with Session(self.engine) as session:
-            patient_id = session.query(Patient.id).order_by(Patient.id).first()[0]
-            save_call(patient_id, "Перезвонить", "Администратор", session=session)
-            save_call(patient_id, "Записался", "Администратор", session=session)
-            save_call(patient_id, "Отказ", "Маркетолог", session=session)
-        app = AppTest.from_file("../app.py", default_timeout=60)
-        app.session_state["role"] = "admin"
-        app.run()
-        html = "\n".join(element.proto.body for element in app.get("html"))
-        self.assertIn("Мои звонки за сегодня: <b>2</b>, записались <b>1</b>", html)
-
     def test_demo_reset_requires_explicit_opt_in(self):
         app = AppTest.from_file("../app.py", default_timeout=60)
         with mock.patch.dict(os.environ, {"ILFA_DEMO_ALLOW_RESET": "0"}):
@@ -106,14 +75,44 @@ class AppSmokeTest(unittest.TestCase):
             app.run()
             self.assertIn("Удалить результаты звонков", [button.label for button in app.button])
 
-    def test_today_refreshes_outcome_after_another_session_updates_it(self):
-        from src.calls import save_call
+    def test_call_history_is_private_and_follows_the_patient_across_pages(self):
+        from src.calls import patient_calls
 
-        app = AppTest.from_file("../app.py", default_timeout=60).run()
-        outcome = next(widget for widget in app.selectbox if widget.label == "Результат звонка")
+        first = AppTest.from_file("../app.py", default_timeout=60).run()
+        outcome = next(widget for widget in first.selectbox if widget.label == "Результат звонка")
         patient_id = int(outcome.key.split("_")[1])
+        outcome.select("Записался").run()
+        self.assertFalse(first.exception)
+        self.assertTrue(any("Мои звонки за сегодня: <b>1</b>, записались <b>1</b>" in element.value
+                            for element in first.html))
+
+        first.button(key=f"open_{patient_id}").click().run()
+        self.assertTrue(any("История звонков" in element.value and "Записался" in element.value
+                            for element in first.html))
+        outcome = first.selectbox(key=f"outcome_{patient_id}")
+        outcome.select("Перезвонить").run()
+        first.button(key=f"save_{patient_id}").click().run()
+        self.assertFalse(first.exception)
+        self.assertTrue(any("История звонков" in element.value and "Перезвонить" in element.value
+                            for element in first.html))
+        first.switch_page("views/today.py").run()
+        self.assertEqual(first.selectbox(key=f"call_{patient_id}_Перезвонить").value, "Перезвонить")
+        self.assertTrue(any("Мои звонки за сегодня: <b>2</b>, записались <b>1</b>" in element.value
+                            for element in first.html))
+
+        second = AppTest.from_file("../app.py", default_timeout=60).run()
+        self.assertIsNone(second.selectbox(key=f"call_{patient_id}_new").value)
+        second.button(key=f"open_{patient_id}").click().run()
+        self.assertTrue(any("Звонков этому пациенту ещё не было" in element.value for element in second.html))
         with Session(self.engine) as session:
-            save_call(patient_id, "Перезвонить", "Администратор", session=session)
-        app.run()
-        outcome = next(widget for widget in app.selectbox if widget.label == "Результат звонка")
-        self.assertEqual(outcome.value, "Перезвонить")
+            self.assertTrue(patient_calls(patient_id, session=session).empty)
+
+    def test_import_page_only_shows_report_for_demo_and_chief(self):
+        for role in ("demo", "chief"):
+            with self.subTest(role=role):
+                app = AppTest.from_file("../app.py", default_timeout=60)
+                app.session_state["role"] = role
+                app.run().switch_page("views/import_report.py").run()
+                self.assertFalse(app.exception)
+                self.assertFalse(app.get("file_uploader"))
+                self.assertTrue(any("отчёт об импорте" in info.value for info in app.info))
