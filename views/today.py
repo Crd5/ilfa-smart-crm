@@ -24,14 +24,14 @@ end = max(first, min(day, last))  # every number on the screen uses the same ana
 kpis = ui.dashboard(first, end)["kpis"]
 inactive = int(ui.segments(day)["is_inactive"].sum())
 ui.facts([
-    (ui.money(kpis["revenue"], short=True), "выручка за год" if end == last else f"выручка по {end:%d.%m.%Y}", "coins"),
-    (ui.number(kpis["patient_count"]), "пациентов", "people"),
-    (ui.money(kpis["average_check"]), "средний чек", "receipt"),
-    (ui.number(inactive), "не были полгода", "moon"),
+    (ui.money(kpis["revenue"], short=True), "выручка за год" if end == last else f"выручка по {end:%d.%m.%Y}", "coins",
+     "Сумма всех визитов в архиве до даты анализа. Меняется вместе с датой."),
+    (ui.number(kpis["patient_count"]), "пациентов", "people", "Уникальные пары «фамилия + имя» с хотя бы одним визитом."),
+    (ui.money(kpis["average_check"]), "средний чек", "receipt", "Выручка, делённая на число визитов с услугами."),
+    (ui.number(inactive), "не были полгода", "moon", "Последний визит 180 дней назад и раньше. Им предлагаем вернуться."),
 ])
 
 ui.anchor("calls")
-st.subheader("Кому позвонить сегодня")
 # Open treatment first (both rules), then the largest expected payment, then everyone else by priority.
 calls = (offers.assign(open_work=offers["priority"] >= 90)
          .sort_values(["open_work", "expected_payment", "priority"], ascending=False).head(20))
@@ -48,6 +48,7 @@ ui.companion([
 ])
 card = st.container(key="card_calls")
 with card:
+    st.subheader("Кому позвонить сегодня")
     head, outcome_head, _ = st.columns([7, 1.7, 1.1], vertical_alignment="bottom")
     head.html('<div class="call head"><div></div><div>Пациент</div><div>Повод</div><div class="sum">Ожидаемая сумма</div></div>')
     outcome_head.html('<div class="call head" style="display:block">Результат звонка</div>')

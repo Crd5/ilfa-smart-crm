@@ -26,10 +26,14 @@ kpis = data["kpis"]
 
 ui.anchor("clinic-kpi")
 ui.facts([
-    (ui.money(kpis["revenue"], short=True), f"выручка с {first:%d.%m.%Y} по {end:%d.%m.%Y}", "coins"),
-    (ui.number(kpis["visit_count"]), f"визитов, с услугами {ui.number(kpis['visits_with_services'])}", None),
-    (ui.money(kpis["average_check"]), "средний чек визита с услугами", "receipt"),
-    (ui.money(kpis["historical_ltv"]), "выручка на пациента (LTV)", "people"),
+    (ui.money(kpis["revenue"], short=True), f"выручка с {first:%d.%m.%Y} по {end:%d.%m.%Y}", "coins",
+     "Сумма визитов за период из XLS, с учётом скидок."),
+    (ui.number(kpis["visit_count"]), f"визитов, с услугами {ui.number(kpis['visits_with_services'])}", None,
+     "Одна XLS-карточка = один визит. В части визитов услуг нет (консультации, отмены)."),
+    (ui.money(kpis["average_check"]), "средний чек визита с услугами", "receipt",
+     "Выручка, делённая на число визитов с услугами."),
+    (ui.money(kpis["historical_ltv"]), "выручка на пациента (LTV)", "people",
+     "Вся выручка за период, делённая на число пациентов."),
 ])
 
 # Monthly dynamics

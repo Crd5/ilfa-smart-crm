@@ -43,13 +43,17 @@ TONE_LABELS = TONES
 
 CSS = """
 <style>
-html, body, [class*="st-"] { font-feature-settings: "tnum" 1; }
+/* Tabular figures only where numbers line up: in headings they open gaps ("Топ-1 0"). */
+.facts b, .call, .plain td, .lead-number, .formula, [data-testid="stSliderThumbValue"], [data-testid="stNumberInputField"] { font-feature-settings: "tnum" 1; }
 .stApp { background: radial-gradient(1100px 520px at 12% -8%, #FFFFFF 0%, rgba(255,255,255,0) 70%),
   radial-gradient(900px 600px at 100% 0%, #E3E9FF 0%, rgba(227,233,255,0) 60%), #EDF1F7; }
 ::selection { background: #3346D3; color: #FFFFFF; }
 * { scrollbar-color: #C3CBDB transparent; }
 :focus-visible { outline: 2px solid #3346D3; outline-offset: 2px; }
-.block-container { padding-top: 4.6rem; max-width: 1240px; }
+.block-container { padding-top: 5rem; padding-bottom: 6rem; max-width: 1240px; }
+/* Section rhythm: generous between page blocks, tighter inside cards. */
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: 1.6rem; }
+[data-testid="stHeadingWithActionElements"] h2, [data-testid="stHeadingWithActionElements"] h3 { padding-top: .25rem; }
 h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; color: #141A2E; }
 h1 { font-weight: 680 !important; }
 p, li { text-wrap: pretty; }
@@ -57,10 +61,10 @@ p, li { text-wrap: pretty; }
 
 .page-head h1 { font-size: 2.3rem; line-height: 1.05; margin: 0; padding: 0; }
 .page-head p { margin: .4rem 0 0; color: #5B6478; font-size: 1.02rem; }
-[data-testid="stElementContainer"]:has([id^="sec-"]) { height: 0; margin-bottom: -1rem; }
+[data-testid="stElementContainer"]:is(:has([id^="sec-"]), :has(style), .st-key-motion, .st-key-companion) { height: 0; margin-bottom: -1.6rem; }
 [id^="sec-"] { display: block; }
 
-[class*="st-key-card_"] { background: #FFFFFF; border-radius: 22px; padding: 1.4rem 1.6rem;
+[class*="st-key-card_"] { background: #FFFFFF; border-radius: 22px; padding: 1.9rem 2.1rem; gap: 1.1rem;
   box-shadow: 0 1px 2px rgba(20, 30, 60, .05), 0 18px 40px -22px rgba(30, 50, 130, .35); }
 
 .lead-number { font-size: 5.2rem; font-weight: 700; letter-spacing: -0.04em; line-height: .95; margin: 0 0 .7rem; }
@@ -75,14 +79,21 @@ p, li { text-wrap: pretty; }
   font-weight: 600; white-space: nowrap; background: #EEF1FA; color: #39425A; }
 .chip.solid { color: #FFFFFF !important; }
 
-.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: .45rem 0 .8rem; }
-.facts > div { background: #FFFFFF; border-radius: 20px; padding: 1.1rem 1.2rem 1.15rem;
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.1rem; margin: 0; }
+.facts > div { position: relative; background: #FFFFFF; border-radius: 20px; padding: 1.35rem 1.4rem 1.4rem;
   box-shadow: 0 1px 2px rgba(20, 30, 60, .05), 0 14px 30px -20px rgba(30, 50, 130, .3);
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .facts b, .facts span { grid-column: 1; }
 .facts img { width: 48px; height: 48px; object-fit: contain; grid-column: 2; grid-row: 1 / span 2; filter: drop-shadow(0 8px 10px rgba(20, 30, 80, .18)); }
 .facts b { display: block; font-size: 1.7rem; font-weight: 680; letter-spacing: -0.025em; color: #141A2E; }
-.facts span { color: #5B6478; font-size: .86rem; }
+.facts span { color: #5B6478; font-size: .86rem; margin-top: .2rem; }
+/* Hover or focus a number to see how it is calculated. */
+.facts > [data-hint] { cursor: help; }
+.facts > [data-hint]::after { content: attr(data-hint); position: absolute; left: 1rem; right: 1rem; top: calc(100% + 8px);
+  z-index: 20; background: #141A2E; color: #FFFFFF; font-size: .8rem; line-height: 1.45; padding: .6rem .75rem;
+  border-radius: 12px; box-shadow: 0 12px 26px -12px rgba(20,26,46,.6); opacity: 0; translate: 0 -4px;
+  pointer-events: none; transition: opacity .16s ease-out, translate .16s ease-out; }
+.facts > [data-hint]:is(:hover, :focus-visible)::after { opacity: 1; translate: 0 0; }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   :is(.facts > div, [class*="st-key-card_"]) { transition: translate .18s ease-out, box-shadow .18s ease-out; }
   :is(.facts > div, [class*="st-key-card_"]):hover { translate: 0 -2px;
@@ -110,7 +121,12 @@ p, li { text-wrap: pretty; }
 .visits td:nth-child(2), .visits th:nth-child(2) { text-align: left; white-space: normal; }
 .visits td:nth-child(2) { min-width: 9rem; }
 .message { background: #F4F6FD; border-radius: 18px; padding: 1.1rem 1.25rem; font-size: 1.02rem; line-height: 1.6; }
-.formula { font-size: .95rem; color: #39425A; padding-top: .6rem; }
+.formula { font-size: .88rem; color: #5B6478; line-height: 1.6; margin: 1.2rem 0 0; padding-top: 1rem; border-top: 1px solid #EDF0F6; }
+.roi .lead-number { font-size: 3.6rem; margin-bottom: .6rem; }
+.roi .lead-text { margin: 0; }
+.roi-pair { display: flex; gap: 2.5rem; margin-top: 1.3rem; }
+.roi-pair b { display: block; font-size: 1.5rem; font-weight: 680; letter-spacing: -0.02em; font-feature-settings: "tnum" 1; }
+.roi-pair span { color: #5B6478; font-size: .86rem; }
 
 .mascot { display: flex; align-items: center; gap: 1rem; padding: .8rem 0; }
 .mascot img { flex: none; filter: drop-shadow(0 14px 16px rgba(20, 30, 80, .18)); }
@@ -200,14 +216,15 @@ def plural(n: int, one: str, few: str, many: str) -> str:
     return many
 
 
-def facts(items: list[tuple[str, str, str | None]], *, colors: list[str] | None = None) -> None:
-    """Карточки показателей: значение, подпись и необязательная PNG-иконка."""
+def facts(items: list[tuple], *, colors: list[str] | None = None) -> None:
+    """Карточки показателей: значение, подпись, необязательная PNG-иконка и подсказка «как считается»."""
     cells = []
-    for index, (value, label, icon) in enumerate(items):
+    for index, (value, label, icon, *hint) in enumerate(items):
         style = f' style="color:{colors[index]}"' if colors else ""
         image = (f'<img src="/app/static/icon-{icon}.png" alt="" width="48" height="48">'
                  if icon and (STATIC / f"icon-{icon}.png").exists() else "")
-        cells.append(f"<div><b{style}>{escape(value)}</b><span>{escape(label)}</span>{image}</div>")
+        tip = f' data-hint="{escape(hint[0])}" tabindex="0"' if hint else ""
+        cells.append(f"<div{tip}><b{style}>{escape(value)}</b><span>{escape(label)}</span>{image}</div>")
     st.html(f'<div class="facts">{"".join(cells)}</div>')
 
 
