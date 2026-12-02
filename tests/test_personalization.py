@@ -6,9 +6,10 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from src.personalization import (
-    ServiceRule, category, display_service, doctor_alias, extra_payment, get_recommendations, service_rules, tone,
-    unfinished_signals,
+    ServiceRule, category, display_service, doctor_alias, extra_payment, get_offers, get_recommendations, open_stages,
+    service_rules, stage_prices, tone, unfinished_signals,
 )
+from tests.support import PostgresTestCase
 
 
 def history(*rows):
@@ -254,3 +255,45 @@ class RecommendationsTest(TestCase):
         result = get_recommendations(date(2024, 12, 1), session=self.session, signals={1: "Ждём работу"})
         row = result.iloc[0]
         self.assertEqual((row["rule"], row["reason"], bool(row["requires_review"])), ("unfinished", "Ждём работу", True))
+
+
+class ExpectedPaymentTest(TestCase):
+    def test_stage_prices_and_open_stages_depend_on_the_kind_of_work(self):
+        frame = history(
+            (1, 1, date(2026, 1, 1), "", "Временная пломба // Терапия", 800),
+            (2, 2, date(2026, 1, 2), "", "Изготовление временной коронки (клиническое)", 5000),
+            (3, 3, date(2026, 1, 3), "", "Временная коронка на имплантате", 34000),
+            (4, 4, date(2026, 1, 4), "", "Лечение глубоко кариеса под увеличением 3-я категория", 15000),
+            (4, 5, date(2026, 1, 5), "", "Коронка из диоксид-циркония( метод окрашивания)", 50000),
+            (4, 6, date(2026, 1, 6), "", "Цельноциркониевая коронка на имплантат винтовой фиксации", 60000),
+            (2, 7, date(2026, 2, 1), "", "Временная пломба // Терапия", 800),
+        )
+        self.assertEqual(stage_prices(frame), {"implant_crown": 60000, "filling": 15000, "crown": 50000})
+        self.assertEqual(open_stages(frame), {1: "filling", 2: "filling", 3: "implant_crown"})
+
+
+class OffersDatabaseTest(PostgresTestCase):
+    def test_expected_payment_follows_the_signal(self):
+        old = date(2026, 1, 10)
+        # Reference prices.
+        self.add_visit(90, old, ("Лечение глубоко кариеса под увеличением 3-я категория", 15000))
+        self.add_visit(91, old, ("Коронка из диоксид-циркония( метод окрашивания)", 50000))
+        self.add_visit(92, old, ("Цельноциркониевая коронка на имплантат", 60000))
+        # Signals.
+        self.add_visit(1, date(2026, 8, 1), ("Временная пломба // Терапия", 800))
+        self.add_visit(2, date(2026, 8, 1), ("Изготовление временной коронки (клиническое)", 5000))
+        self.add_visit(3, date(2026, 8, 1), ("Установка имплантата Dentium", 40000))
+        for month in (3, 4, 5):
+            self.add_visit(4, date(2026, month, 1), ("Ортодонтическая коррекция (плановое посещение)", 3500))
+        self.add_visit(5, date(2026, 8, 1), ("Консультация", 1000), comment="ждём работу, ДОПЛАТА 42 000")
+
+        offers = get_offers(date(2026, 9, 30), session=self.session).set_index("patient_id")
+        expected = {
+            1: ("Временная пломба", 15000), 2: ("Временная коронка", 50000), 3: ("Нет коронки на импланте", 60000),
+            4: ("Пропущена коррекция брекетов", 3500), 5: ("Работа ждёт пациента или доплаты", 42000),
+        }
+        for key, (signal, amount) in expected.items():
+            with self.subTest(patient=key):
+                row = offers.loc[self.patient(key)]
+                self.assertEqual((row["signal"], row["expected_payment"]), (signal, amount))
+        self.assertEqual(len(set(offers["expected_payment"]) - {0}), 5)

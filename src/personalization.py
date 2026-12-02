@@ -39,6 +39,9 @@ IMPLANT = r"установка имплант"
 IMPLANT_CROWN = r"(?:коронк|протез|мост).*имплант"
 TEMPORARY = r"временн\w* (?:коронк|пломб)"
 PERMANENT = r"коронк|вкладк|винир"
+# Prices of the stage that closes a temporary restoration (S5): fillings and crowns.
+PERMANENT_FILLING = r"лечени\w* .*кариес|эстетическая реставрац"
+PERMANENT_CROWN = r"^(?:коронка|керамическ\w* (?:вкладк|винир)|композитная вкладка)"
 # Fixing the finished restoration also closes the stage (seen in 24 of 75 open cases in the archive).
 FIXATION = r"фиксаци\w* реставрац"
 ORTHO_VISIT = r"ортодонтическая коррекция|плановое посещение"
@@ -331,7 +334,7 @@ def unfinished_signals(history: pd.DataFrame, as_of: date) -> dict[int, tuple[st
     """Patient -> (kind, reason, expected payment) for treatment that looks unfinished."""
     signals = {}
     lower = history["service"].str.lower()
-    crown_price = history.loc[lower.str.contains(IMPLANT_CROWN), "amount"].median()
+    crown_price = stage_prices(history)["implant_crown"]
 
     for patient_id, visits in history.groupby("patient_id", sort=False):
         names = lower.loc[visits.index]
@@ -352,7 +355,7 @@ def unfinished_signals(history: pd.DataFrame, as_of: date) -> dict[int, tuple[st
             signals[patient_id] = (
                 "Нет коронки на импланте",
                 f"Имплант установлен {implants.max():%d.%m.%Y}, коронка на имплант в истории не записана.",
-                int(crown_price) if pd.notna(crown_price) else 0,
+                crown_price,
             )
         elif len(ortho) >= 2 and ortho.max() < as_of - timedelta(days=ORTHO_PAUSE_DAYS):
             per_visit = visits.groupby("visit_id")["amount"].sum().median()
@@ -363,6 +366,47 @@ def unfinished_signals(history: pd.DataFrame, as_of: date) -> dict[int, tuple[st
                 int(per_visit) if pd.notna(per_visit) else 0,
             )
     return signals
+
+
+def _median(amounts: pd.Series) -> int:
+    value = pd.to_numeric(amounts, errors="coerce").median()
+    return int(value) if pd.notna(value) else 0
+
+
+def stage_prices(history: pd.DataFrame) -> dict[str, int]:
+    """Median price of the next stage for each kind of open work, in whole roubles."""
+    lower = history["service"].str.lower()
+    paid = history["amount"].fillna(0).astype(float) > 0
+    temporary = lower.str.contains(TEMPORARY)
+    return {
+        "implant_crown": _median(history.loc[paid & lower.str.contains(IMPLANT_CROWN) & ~temporary, "amount"]),
+        "filling": _median(history.loc[paid & lower.str.contains(PERMANENT_FILLING) & ~temporary, "amount"]),
+        "crown": _median(history.loc[paid & lower.str.contains(PERMANENT_CROWN) & ~temporary
+                                     & ~lower.str.contains(IMPLANT_CROWN), "amount"]),
+    }
+
+
+def open_stages(history: pd.DataFrame) -> dict[int, str]:
+    """Patient -> kind of the latest temporary restoration: filling, crown or implant_crown."""
+    lower = history["service"].str.lower()
+    temporary = history[lower.str.contains(TEMPORARY)]
+    kinds = {}
+    for patient_id, name in zip(temporary["patient_id"], temporary["service"].str.lower()):
+        # History is ordered by date, so the last temporary line wins.
+        if "пломб" in name:
+            kinds[patient_id] = "filling"
+        elif re.search(IMPLANT_CROWN, name):
+            kinds[patient_id] = "implant_crown"
+        else:
+            kinds[patient_id] = "crown"
+    return kinds
+
+
+STAGE_SIGNALS = {
+    "filling": "Временная пломба",
+    "crown": "Временная коронка",
+    "implant_crown": "Временная коронка на импланте",
+}
 
 
 def get_offers(as_of: date, *, session: Session) -> pd.DataFrame:
@@ -382,15 +426,23 @@ def get_offers(as_of: date, *, session: Session) -> pd.DataFrame:
         " ".join(filter(None, [message or MESSAGES.get(rule, ""), TONE_LINES[patient_tone]]))
         for message, rule, patient_tone in zip(offers["message"], offers["rule"], offers["tone"])
     ]
-    # Expected payment: the sum named in a comment, otherwise the median price of the next stage.
-    lower = history["service"].str.lower()
-    permanent_price = history.loc[lower.str.contains(PERMANENT) & ~lower.str.contains(TEMPORARY), "amount"].median()
-    offers["expected_payment"] = [
-        signals.get(pid, ("", "", 0))[2] or (int(permanent_price) if rule == "stage_review" and pd.notna(permanent_price) else 0)
-        for pid, rule in zip(offers["patient_id"], offers["rule"])
-    ]
-    offers["signal"] = [
-        "Временная пломба или коронка" if rule == "stage_review" else signals.get(pid, ("",))[0] if rule == "unfinished" else ""
-        for pid, rule in zip(offers["patient_id"], offers["rule"])
-    ]
+    # Expected payment by signal: a temporary restoration expects the permanent one, an implant
+    # expects its crown, braces expect the patient's usual visit, a comment names the extra payment.
+    prices = stage_prices(history)
+    stages = open_stages(history)
+    payments, labels = [], []
+    for pid, rule in zip(offers["patient_id"], offers["rule"]):
+        if rule == "stage_review":
+            stage = stages.get(pid, "crown")
+            payments.append(prices[stage])
+            labels.append(STAGE_SIGNALS[stage])
+        elif rule == "unfinished":
+            kind, _, amount = signals.get(pid, ("", "", 0))
+            payments.append(amount)
+            labels.append(kind)
+        else:
+            payments.append(0)
+            labels.append("")
+    offers["expected_payment"] = pd.Series(payments, index=offers.index, dtype="int64")
+    offers["signal"] = labels
     return offers
