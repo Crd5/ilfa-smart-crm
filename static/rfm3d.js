@@ -387,7 +387,8 @@ async function start(host, state) {
       const y = (1 - screen.y) / 2 * host.clientHeight;
       const half = label.offsetWidth / 2 + 6;
       const left = Math.max(half, Math.min(x, host.clientWidth - half));
-      const top = Math.max(12, Math.min(y, host.clientHeight - 12));
+      // Labels never slide under the filter strip: the sum axis title sits right below it at most.
+      const top = Math.max(bar.offsetHeight + 4, Math.min(y, host.clientHeight - 12));
       label.style.left = `${left}px`;
       label.style.top = `${top}px`;
       const box = { l: left - half, r: left + half, t: top - 10, b: top + 10 };
