@@ -14,7 +14,7 @@ export default function ({ parentElement, data }) {
   const chips = root.querySelector(".chips");
   const trigger = root.querySelector("button");
   const figure = root.querySelector("img");
-  const poses = new Map(data.steps.map((step) => [step.pose, `/app/static/mascot-${step.pose}.png`]));
+  const poses = new Map(data.steps.map((step) => [step.pose, `app/static/mascot-${step.pose}.png`]));
   poses.forEach((src) => { new Image().src = src; });
 
   faq.forEach(([question, answer]) => {

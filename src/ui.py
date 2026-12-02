@@ -244,7 +244,7 @@ def facts(items: list[tuple], *, colors: list[str] | None = None) -> None:
     cells = []
     for index, (value, label, icon, *hint) in enumerate(items):
         style = f' style="color:{colors[index]}"' if colors else ""
-        image = (f'<img src="/app/static/icon-{icon}.png" alt="" width="48" height="48">'
+        image = (f'<img src="app/static/icon-{icon}.png" alt="" width="48" height="48">'
                  if icon and (STATIC / f"icon-{icon}.png").exists() else "")
         tip = f' data-hint="{escape(hint[0])}" tabindex="0"' if hint else ""
         cells.append(f"<div{tip}><b{style}>{escape(value)}</b><span>{escape(label)}</span>{image}</div>")
@@ -255,7 +255,7 @@ def mascot_status(pose: str, title: str, detail: str = "") -> None:
     """Подтверждение действия или пустое состояние с коротким следующим шагом."""
     description = f"<p>{escape(detail)}</p>" if detail else ""
     st.html(f"""<div class="mascot" role="status">
-        <img src="/app/static/mascot-{pose}.png" alt="" width="76">
+        <img src="app/static/mascot-{pose}.png" alt="" width="76">
         <div><strong>{escape(title)}</strong>{description}</div></div>""")
 
 

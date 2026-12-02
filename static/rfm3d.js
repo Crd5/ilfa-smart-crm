@@ -1,6 +1,6 @@
 // Patients as points in RFM space: how long ago, how often, how much.
 // Drag to turn, wheel to zoom, click a point to open the patient card.
-const asset = (path) => new URL(`/app/static/${path}`, window.location.href).href;
+const asset = (path) => new URL(`app/static/${path}`, window.location.href).href;
 const scenes = new WeakMap();
 
 export default function (component) {

@@ -10,7 +10,7 @@ export default function ({ parentElement, data }) {
     </div>
     <div class="stage"><i class="orb"></i><i class="orb"></i><i class="orb"></i><i class="glow"></i>
       <div class="floor"></div>
-      <button class="buddy" type="button" aria-label="Подсказка Моляра Моляровича"><img src="/app/static/${data.image}" alt=""></button>
+      <button class="buddy" type="button" aria-label="Подсказка Моляра Моляровича"><img src="app/static/${data.image}" alt=""></button>
       <p class="say" role="status"></p></div>`;
   // Click the mascot: he jumps and names the next useful fact from the table.
   const tips = [

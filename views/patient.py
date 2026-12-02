@@ -88,7 +88,7 @@ with st.container(key="card_patient_offer"):
         about.html(f"""
             <p style="font-size:1.2rem;font-weight:650;margin:0 0 .5rem;line-height:1.35">{offer["offer"]}</p>
             <p class="note" style="margin:0"><b>Почему:</b> {offer["reason"]}</p>{expected}{review}""")
-        message.html(f"""<div class="say-card"><img src="/app/static/mascot-phone.png" alt="" width="64">
+        message.html(f"""<div class="say-card"><img src="app/static/mascot-phone.png" alt="" width="64">
             <div class="message">{offer["message"]}</div></div>""")
 
 with st.container(key="card_patient_timeline"):
