@@ -1,33 +1,49 @@
-"""Patient search and visit history for the patient card."""
+"""Patient search and visit history for the patient card.
+
+Names come from src.names: the real `Patient.full_name` never leaves this module.
+"""
 
 import pandas as pd
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.db.models import Patient, Service, Visit, VisitService
+from src.names import display_name
 from src.personalization import category, display_service, doctor_alias
 
 
+SEARCH_COLUMNS = ["patient_id", "full_name", "visits", "last_visit", "total"]
+
+
+def patient_names(*, session: Session) -> pd.DataFrame:
+    """Display name of every patient: columns patient_id, full_name."""
+    rows = session.execute(select(Patient.id, Patient.sex).order_by(Patient.id)).all()
+    return pd.DataFrame([(pid, display_name(pid, sex)) for pid, sex in rows], columns=["patient_id", "full_name"])
+
+
 def search_patients(query: str, *, session: Session, limit: int = 20) -> pd.DataFrame:
-    """Find patients by part of the full name, most valuable first."""
-    words = query.split()
-    statement = (
+    """Find patients by part of the display name, most valuable first."""
+    rows = session.execute(
         select(
-            Patient.id.label("patient_id"),
-            Patient.full_name,
-            func.count(Visit.id).label("visits"),
-            func.max(Visit.visit_date).label("last_visit"),
-            func.coalesce(func.sum(Visit.total_amount), 0).label("total"),
+            Patient.id,
+            Patient.sex,
+            func.count(Visit.id),
+            func.max(Visit.visit_date),
+            func.coalesce(func.sum(Visit.total_amount), 0),
         )
         .outerjoin(Visit, Visit.patient_id == Patient.id)
         .group_by(Patient.id)
         .order_by(func.sum(Visit.total_amount).desc().nulls_last(), Patient.id)
-        .limit(limit)
-    )
-    for word in words:
-        statement = statement.where(Patient.full_name.ilike(f"%{word}%"))
-    return pd.DataFrame(session.execute(statement).mappings().all(),
-                        columns=["patient_id", "full_name", "visits", "last_visit", "total"])
+    ).all()
+    words = [word.lower() for word in query.split()]
+    found = []
+    for patient_id, sex, visits, last_visit, total in rows:
+        name = display_name(patient_id, sex)
+        if all(word in name.lower() for word in words):
+            found.append((patient_id, name, visits, last_visit, total))
+            if len(found) == limit:
+                break
+    return pd.DataFrame(found, columns=SEARCH_COLUMNS)
 
 
 def get_patient_history(patient_id: int, *, session: Session) -> dict | None:
@@ -49,4 +65,4 @@ def get_patient_history(patient_id: int, *, session: Session) -> dict | None:
     lines["category"] = lines["service"].where(has_service, "").map(category).where(has_service, "Без услуг")
     lines["service"] = lines["service"].where(has_service, "").map(display_service).where(has_service, "Без услуг")
     lines["doctor"] = lines["doctor_id"].map(lambda doctor_id: doctor_alias(int(doctor_id)) if pd.notna(doctor_id) else "")
-    return {"patient_id": patient.id, "full_name": patient.full_name, "sex": patient.sex, "lines": lines}
+    return {"patient_id": patient.id, "full_name": display_name(patient.id, patient.sex), "sex": patient.sex, "lines": lines}

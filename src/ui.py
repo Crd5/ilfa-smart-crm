@@ -14,6 +14,7 @@ from src.analytics import get_dashboard, get_segments
 from src.db.connection import get_engine
 from src.db.models import ImportRun, Visit
 from src.patients import get_patient_history, search_patients
+from src.patients import patient_names as display_names
 from src.personalization import TONES, get_offers, load_history
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
@@ -288,8 +289,7 @@ def segments(day: date) -> pd.DataFrame:
 @st.cache_data(show_spinner=False, ttl="10m")
 def offers(day: date) -> pd.DataFrame:
     with Session(get_engine()) as session:
-        result = get_offers(day, session=session)
-    return result.merge(patient_names(), on="patient_id", how="left")
+        return get_offers(day, session=session)
 
 
 @st.cache_data(show_spinner=False, ttl="10m")
@@ -300,11 +300,8 @@ def history(day: date) -> pd.DataFrame:
 
 @st.cache_data(show_spinner=False, ttl="10m")
 def patient_names() -> pd.DataFrame:
-    from src.db.models import Patient
-
     with Session(get_engine()) as session:
-        return pd.DataFrame(session.execute(select(Patient.id, Patient.full_name)).all(),
-                            columns=["patient_id", "full_name"])
+        return display_names(session=session)
 
 
 def patient_card(patient_id: int) -> dict | None:
