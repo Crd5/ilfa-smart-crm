@@ -2,7 +2,7 @@
 
 Рабочая панель стоматологии «Ильфа». Она превращает XLS-карточки визитов в отчёт по клинике, список звонков и прогноз кампании возврата.
 
-Демо: https://ilfa-smart-crm.streamlit.app/ (обезличенный архив, имена врачей скрыты). Презентация: [docs/ilfa-pitch.pptx](docs/ilfa-pitch.pptx).
+Публичное демо на синтетических данных: https://ilfra-smart-crm.crd5.dev/.
 
 ## Быстрый запуск
 
@@ -100,6 +100,4 @@ python -m unittest discover -s tests
 
 Для повторной сверки агрегатов используйте `python -m scripts.verify_analytics_archive --xls-dir /path/to/cards` или `--archive /path/to/anonymized.rar`. Для RAR нужен `tar` с поддержкой формата.
 
-- [Аналитика архива](docs/analytics-results.md)
-- [Спецификация](docs/spec.md)
 - [Карта проекта](AGENTS.md)
