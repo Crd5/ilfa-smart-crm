@@ -124,11 +124,6 @@ def prepare_assets():
         qr = qrcode.QRCode(border=2, box_size=12, error_correction=qrcode.constants.ERROR_CORRECT_M)
         qr.add_data(url)
         qr.make_image(fill_color="#0D132E", back_color="white").save(BUILD / f"{name}.png")
-    shot = Image.open(ASSETS / "screens" / "rfm3d-site.png").convert("RGBA")
-    corners = Image.new("L", shot.size, 0)  # the screenshot has white rounded corners
-    ImageDraw.Draw(corners).rounded_rectangle([3, 3, shot.width - 4, shot.height - 4], radius=40, fill=255)
-    shot.putalpha(corners)
-    shot.save(BUILD / "rfm3d-site.png")
     cat = Image.open(ASSETS / "fun" / "cat.png").convert("RGBA")
     cat.resize((cat.width * 4, cat.height * 4), Image.LANCZOS).save(BUILD / "cat.png")
     for _, _, key, face in TEAM:
@@ -401,18 +396,48 @@ def s05_architecture(prs):
 
 def s06_rfm(prs):
     seg = FACTS["segments"]
-    s = base(prs, f"{seg['Давно не были']} пациента не приходили больше полугода", title_w=11.8,
+    s = base(prs, f"{seg['Давно не были']} пациента без визита 180 дней и дольше", title_w=11.8,
              notes=f"""
-Каждая точка: пациент. По осям: сколько дней прошло с последнего визита, сколько было визитов, сколько потратил (логарифмическая шкала).
-Цвета: «Дорогое лечение» (верхняя четверть по сумме, {seg['Ценные']}), «Регулярные» (от двух визитов, {seg['Постоянные']}), «Пришли один раз» ({seg['Разовые']}), «Давно не были» (от 180 дней, {seg['Давно не были']}).
+Каждая точка соответствует пациенту. Оси показывают дни с последнего визита, число визитов и сумму расходов. Для числа визитов и суммы используются логарифмические шкалы.
 Красное облако справа: самая большая группа, с неё начинается кампания возврата. Это скриншот живого экрана «Клиника»: сцена на three.js вращается, фильтр по сумме, клик по точке открывает карточку пациента.
+Ссылка на слайде открывает интерактивный график в разделе «Клиника».
 
 Вопросы жюри:
 - Почему логарифм? Суммы от тысячи до миллиона рублей, в линейной шкале все точки в углу.
 - Почему порог 180 дней? Для стоматологии это два плановых осмотра. Порог в одной константе.
 - Зачем 3D, если есть 2D? Три измерения RFM видно сразу, без трёх отдельных графиков; кластеры читаются глазами.
 """)
-    picture(s, BUILD / "rfm3d-site.png", X0, 2.05, fit=(XW, H - 2.05 - 0.3), valign="top")
+    top, height, graph_width, gap = 1.96, 5.29, 7.12, 0.24
+    picture(s, ASSETS / "screens" / "rfm3d-site.png", X0, top, fit=(graph_width, height), align="left")
+
+    legend_x = X0 + graph_width + gap
+    legend_width = XW - graph_width - gap
+    ink, secondary = "142040", "435476"
+    shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, legend_x, top, legend_width, height, fill="F2F5FF")
+    textbox(s, legend_x + 0.26, top + 0.23, legend_width - 0.52, 0.4, "Сегменты пациентов",
+            size=23, bold=True, color=ink)
+    textbox(s, legend_x + 0.26, top + 0.71, legend_width - 0.52, 0.34, "Каждая точка соответствует пациенту",
+            size=14, color=secondary)
+
+    rows = [
+        ("Дорогое лечение", "Верхняя четверть по расходам", seg["Ценные"], "7C8CFF"),
+        ("Регулярные", "От двух визитов, были недавно", seg["Постоянные"], "34E0BC"),
+        ("Пришли один раз", "Один визит за период", seg["Разовые"], "FFB84D"),
+        ("Давно не были", "180 дней и дольше без визита", seg["Давно не были"], "FF6F6A"),
+    ]
+    label_x = legend_x + 0.62
+    for i, (name, description, count, color) in enumerate(rows):
+        y = top + 1.22 + i * 0.77
+        shape(s, MSO_SHAPE.OVAL, legend_x + 0.27, y + 0.08, 0.21, 0.21, fill=color, line=ink)
+        textbox(s, label_x, y, legend_width - 1.41, 0.35, name, size=BODY, bold=True, color=ink)
+        textbox(s, legend_x + legend_width - 0.99, y, 0.71, 0.35, str(count),
+                size=BODY, bold=True, color=ink, align=PP_ALIGN.RIGHT)
+        textbox(s, label_x, y + 0.35, legend_width - 0.9, 0.32, description, size=14, color=secondary)
+
+    connector(s, legend_x + 0.26, top + 4.38, legend_x + legend_width - 0.26, top + 4.38, color="D0DAEE")
+    link = textbox(s, legend_x + 0.26, top + 4.61, legend_width - 0.52, 0.45,
+                   "Открыть 3D-график на сайте", size=17, bold=True, color=COBALT)
+    link.text_frame.paragraphs[0].runs[0].hyperlink.address = f"{DEMO_URL.rstrip('/')}/clinic"
 
 
 def s07_tone(prs):
