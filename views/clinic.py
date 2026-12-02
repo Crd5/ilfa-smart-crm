@@ -1,17 +1,110 @@
+from html import escape
+
 import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
+from sqlalchemy.orm import Session
 
 from src import ui
-from src.analytics import NO_RETURN
+from src.analytics import NO_RETURN, get_day_summary
+from src.db.connection import get_engine
 from src.personalization import display_service
 
 
-def scale(values: pd.Series) -> np.ndarray:
+def axis(values: pd.Series, title: str, ticks: list[float], label, log: bool = False, flip: bool = False):
+    """Scale values to -1..1 and place tick labels at the same positions, so the axes read real numbers."""
     values = values.astype(float)
-    span = values.max() - values.min()
-    return (values - values.min()) / span * 2 - 1 if span else values * 0
+    move = np.log if log else (lambda v: v)
+    low, high = move(values.min()), move(values.max())
+    span = high - low or 1.0
+    sign = -1 if flip else 1
+
+    def place(v):
+        return sign * ((move(v) - low) / span * 2 - 1)
+
+    marks = [[round(float(place(t)), 4), label(t)] for t in ticks if values.min() <= t <= values.max()]
+    return np.asarray(place(values)), {"title": title, "ticks": marks}
+
+
+def days_label(value: float) -> str:
+    return "0" if value == 0 else f"{value / 365:g} г.".replace(".", ",") if value >= 365 and value % 365 == 0 else f"{value:g}"
+
+
+def money_label(value: float) -> str:
+    return f"{value / 1e6:g} млн".replace(".", ",") if value >= 1e6 else f"{value / 1e3:g} тыс."
+
+
+@st.cache_data(show_spinner=False, ttl="10m")
+def day_summary(day) -> dict:
+    with Session(get_engine()) as session:
+        return get_day_summary(day, session=session)
+
+
+WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]
+WEEKDAY_NAMES = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
+MONTHS_OF = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября",
+             "ноября", "декабря"]
+CELL = 15  # px: calendar cells are exactly square, like a GitHub contribution graph
+
+
+def chosen_day(*events) -> str | None:
+    """The day clicked last in the calendar."""
+    keys = tuple((e.selection.get("day") or [{}])[0].get("key") if e else None for e in events)
+    previous = st.session_state.get("clinic_cal_prev", (None,) * len(keys))
+    if keys != previous:
+        changed = [k for k, p in zip(keys, previous) if k != p]
+        st.session_state["clinic_cal_day"] = changed[0] if changed else None
+        st.session_state["clinic_cal_prev"] = keys
+    return st.session_state.get("clinic_cal_day")
+
+
+def day_panel(key: str) -> None:
+    day = pd.Timestamp(key).date()
+    info = day_summary(day)
+    title = f"{WEEKDAY_NAMES[day.weekday()].capitalize()}, {day.day} {MONTHS_OF[day.month - 1]} {day.year}"
+    if not info["visits"]:
+        st.html(f'<div class="day-panel"><h4>{title}</h4><p class="note">В этот день приёма не было.</p></div>')
+        return
+    facts = [("визитов", ui.number(info["visits"])), ("пациентов", ui.number(info["patients"])),
+             ("выручка", ui.money(info["revenue"])), ("средний чек", ui.money(info["average_check"]))]
+    rows = "".join(f"<tr><td>{escape(display_service(r.service_name))}</td><td>{int(r.quantity)}</td>"
+                   f"<td>{ui.money(r.revenue)}</td></tr>" for r in info["top_services"].head(5).itertuples())
+    services = (f'<table class="plain"><thead><tr><th>Услуги дня</th><th>Раз</th><th>Выручка</th></tr></thead>'
+                f"<tbody>{rows}</tbody></table>" if rows else '<p class="note">Визиты без услуг: консультации или отмены.</p>')
+    st.html(f'<div class="day-panel"><h4>{title}</h4><dl>'
+            + "".join(f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in facts)
+            + f"</dl>{services}</div>")
+
+
+@st.cache_data(show_spinner=False, ttl="10m")
+def rfm_payload(day) -> dict:
+    """Everything the 3D cloud needs; cached, so a rerun neither recomputes nor rebuilds the scene."""
+    segments = ui.segments(day).merge(ui.patient_names(), on="patient_id", how="left")
+    counts = segments["segment"].value_counts()
+    monetary = segments["monetary"].astype(float)
+    # Visits without services cost nothing; clipping at 1 000 ₽ keeps them from squashing the log scale.
+    x, x_axis = axis(segments["recency_days"], "дней с последнего визита →", [0, 90, 180, 270, 365, 730, 1095, 1460], days_label)
+    y, y_axis = axis(monetary.clip(lower=1000), "потратил, ₽ ↑", [1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6, 3e6],
+                     money_label, log=True)
+    z, z_axis = axis(segments["frequency"], "визитов ↗", [1, 2, 3, 5, 10, 20, 50], lambda v: f"{v:g}", log=True, flip=True)
+    jitter = (segments["patient_id"] * 2654435761 % 1000 / 1000 - 0.5) * 0.05  # spreads equal visit counts
+    points = pd.DataFrame({
+        "id": segments["patient_id"], "x": x.round(4), "y": y.round(4), "z": (z + jitter).round(4),
+        "seg": segments["segment"], "name": segments["full_name"].fillna("Пациент"),
+        "m": monetary.round(0), "f": segments["frequency"], "r": segments["recency_days"],
+    })
+    steps = [0, 3000, 10000, 30000, 100000, 300000, 1000000]
+    return {
+        "version": f"{day}:{len(points)}",
+        "points": points.to_dict("records"),
+        "colors": ui.SEGMENT_GLOW,
+        "names": ui.SEGMENTS,
+        "counts": {key: int(counts.get(key, 0)) for key in ui.SEGMENTS},
+        "axes": {"x": x_axis, "y": y_axis, "z": z_axis},
+        "steps": [s for s in steps if s < monetary.max()] or [0],
+        "total": len(points),
+    }
 
 
 day = ui.as_of()
@@ -52,7 +145,7 @@ monthly = data["monthly"].assign(
 )
 
 ui.companion([
-    {"anchor": "clinic-kpi", "pose": "wave", "text": "Каждая светящаяся точка ниже: пациент. Нажмите на любую, откроется карточка."},
+    {"anchor": "clinic-kpi", "pose": "wave", "text": "Каждая точка ниже: пациент. Наведите на точку, нажмите, откроется карточка."},
     {"anchor": "clinic-rfm", "pose": "think", "text": "Правее: дольше без визита. Выше: больше потратил. Вглубь: чаще ходит.",
      "hover": ".st-key-card_clinic_rfm [class*='st-key-rfm']"},
     {"anchor": "clinic-bars", "pose": "clipboard", "text": "Столбцы: выручка направления за месяц. Наведите на столбец, чтобы увидеть сумму."},
@@ -68,58 +161,36 @@ ui.companion([
 
 # Patient base in RFM space: the lead block of the screen.
 ui.anchor("clinic-rfm")
-segments = ui.segments(day).merge(ui.patient_names(), on="patient_id", how="left")
-counts = segments["segment"].value_counts()
 with st.container(key="card_clinic_rfm"):
+    payload = rfm_payload(day)
+    total = payload["total"]
     ui.panel_head("Пациенты: давно, часто, дорого",
-                  f"{ui.number(len(segments))} {ui.plural(len(segments), 'пациент', 'пациента', 'пациентов')} на {day:%d.%m.%Y}")
+                  f"{ui.number(total)} {ui.plural(total, 'пациент', 'пациента', 'пациентов')} на {day:%d.%m.%Y}")
     flat = st.toggle("Плоский вид", help="Обычный график на случай, если 3D не работает на проекторе.")
     if flat:
-        pick = alt.selection_point(name="pick", fields=["patient_id"], on="click")
-        flat_data = segments.assign(label=segments["segment"].map(ui.SEGMENTS),
-                                    monetary=segments["monetary"].astype(float).clip(lower=1000))
+        segments = pd.DataFrame(payload["points"])
+        pick = alt.selection_point(name="pick", fields=["id"], on="click")
+        flat_data = segments.assign(label=segments["seg"].map(ui.SEGMENTS), m=segments["m"].clip(lower=1000))
         scatter = alt.Chart(flat_data).mark_circle(size=46, opacity=0.7, stroke="#FFFFFF", strokeWidth=0.6).encode(
-            x=alt.X("recency_days:Q", title="дней с последнего визита →"),
-            y=alt.Y("monetary:Q", title="потратил, ₽ ↑", scale=alt.Scale(type="log", domain=[1000, flat_data["monetary"].max()]),
+            x=alt.X("r:Q", title="дней с последнего визита →"),
+            y=alt.Y("m:Q", title="потратил, ₽ ↑", scale=alt.Scale(type="log", domain=[1000, flat_data["m"].max()]),
                     axis=alt.Axis(values=[1000, 10000, 100000, 1000000], labelExpr="datum.value >= 1e6 ? datum.value / 1e6 + ' млн' : datum.value / 1e3 + ' тыс.'")),
             color=alt.Color("label:N", title=None, legend=alt.Legend(orient="bottom", direction="horizontal"),
                             scale=alt.Scale(domain=list(ui.SEGMENTS.values()), range=list(ui.SEGMENT_COLORS.values()))),
-            tooltip=[alt.Tooltip("full_name:N", title="Пациент"), alt.Tooltip("label:N", title="Сегмент"),
-                     alt.Tooltip("monetary:Q", title="Потратил", format=",.0f"),
-                     alt.Tooltip("frequency:Q", title="Визитов"), alt.Tooltip("recency_days:Q", title="Дней назад")],
+            tooltip=[alt.Tooltip("name:N", title="Пациент"), alt.Tooltip("label:N", title="Сегмент"),
+                     alt.Tooltip("m:Q", title="Потратил", format=",.0f"),
+                     alt.Tooltip("f:Q", title="Визитов"), alt.Tooltip("r:Q", title="Дней назад")],
         ).add_params(pick)
         event = st.altair_chart(scatter.properties(height=520), width="stretch", on_select="rerun", key="flat")
         picked = event.selection.get("pick") if event else None
         if picked:
-            ui.open_patient(picked[0]["patient_id"])
+            ui.open_patient(picked[0]["id"])
     else:
-        jitter = (segments["patient_id"] * 2654435761 % 1000 / 1000 - 0.5) * 0.06  # spreads equal visit counts
-        cloud = pd.DataFrame({
-            "id": segments["patient_id"],
-            "x": scale(segments["recency_days"]),
-            # Visits without services have zero cost; clipping keeps them from squashing the scale.
-            "y": scale(np.log(segments["monetary"].astype(float).clip(lower=1000))),
-            "z": -scale(np.log(segments["frequency"])) + jitter,
-            "seg": segments["segment"],
-            "name": segments["full_name"],
-            "label": segments["segment"].map(ui.SEGMENTS),
-            "text": [f"{ui.money(m)} · визитов {f} · был {r} дн. назад"
-                     for m, f, r in zip(segments["monetary"], segments["frequency"], segments["recency_days"])],
-        })
-        result = ui.scene("ilfa_rfm", "rfm3d.js", {
-            "points": cloud.to_dict("records"),
-            "colors": ui.SEGMENT_GLOW,
-            "names": ui.SEGMENTS,
-            "counts": {key: int(counts.get(key, 0)) for key in ui.SEGMENTS},
-            "highlight": None,
-            "axes": ["давно не был →", "потратил больше ↑", "ходит чаще"],
-            "title": "RFM-облако",
-            "subtitle": "давность · частота · сумма",
-            "hint": "Тяните, чтобы повернуть · колесо: масштаб · нажмите на точку",
-        }, key="rfm", height=600, on_pick=lambda: None)
+        result = ui.scene("ilfa_rfm", "rfm3d.js", payload, key="rfm", height=620, on_pick=lambda: None)
         if result and result.pick:
             ui.open_patient(result.pick)
-    st.html('<p class="note">Сегмент в легенде показывает только своих пациентов, второй щелчок возвращает всех. '
+    st.html('<p class="note">Наведите на точку: линии покажут её давность и число визитов на осях. Фильтры сверху '
+            'скрывают сегменты и пациентов с меньшей суммой. '
             + " ".join(f"<b>{ui.SEGMENTS[key]}</b>: {ui.SEGMENT_HINTS[key].lower()}." for key in ui.SEGMENTS) + "</p>")
 
 # Revenue by month and direction in 3D
@@ -143,8 +214,8 @@ with st.container(key="card_clinic_bars"):
             "colors": ui.SERIES_GLOW,
             "unit": "млн ₽",
             "axis": "млн ₽",
-            "hint": "Тяните, чтобы повернуть · наведите на столбец · легенда выделяет направление",
         }, key="bars", height=520)
+        st.html('<p class="note">Галочки в легенде оставляют на сцене нужные направления, их можно сравнивать между собой.</p>')
 
 # Monthly dynamics
 with st.container(key="card_clinic_monthly"):
@@ -252,26 +323,54 @@ with st.container(key="card_clinic_calendar"):
         daily = daily.assign(
             week_start=start_monday + pd.to_timedelta((days - start_monday).dt.days // 7 * 7, unit="D"),
             weekday=days.dt.day_of_week, date=days, revenue=daily["revenue"].astype(float),
+            key=days.dt.strftime("%Y-%m-%d"),
         )
         daily["week_end"] = daily["week_start"] + pd.Timedelta(days=7)
-        weekdays = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"]
-        daily["wd"] = daily["weekday"].map(dict(enumerate(weekdays)))
+        daily["week"] = daily["week_start"].dt.strftime("%Y-%m-%d")
+        daily["wd"] = daily["weekday"].map(dict(enumerate(WEEKDAYS)))
         months = str(ui.MONTHS).replace("'", '"')
-        calendar = alt.Chart(daily).mark_rect(cornerRadius=2, stroke="#FFFFFF", strokeWidth=1.5).encode(
-            x=alt.X("week_start:T", title=None, axis=alt.Axis(labelExpr=f"{months}[month(datum.value)]", tickCount="month",
-                                                                  grid=False, domain=False, ticks=False)),
-            x2="week_end:T",
-            y=alt.Y("wd:O", title=None, sort=weekdays, axis=alt.Axis(domain=False, ticks=False)),
-            color=alt.Color("visits:Q", title="визитов", scale=alt.Scale(range=["#EEF1FD", "#2536B8"]),
-                            legend=alt.Legend(orient="bottom", gradientLength=160, titleOrient="left")),
-            tooltip=[alt.Tooltip("date:T", title="День", format="%d.%m.%Y"), alt.Tooltip("visits:Q", title="Визитов"),
-                     alt.Tooltip("revenue:Q", title="Выручка, ₽", format=",.0f")],
-        )
-        st.altair_chart(calendar.properties(height=210), width="stretch")
-        busiest = daily.groupby("wd")["visits"].mean().reindex(weekdays)
-        st.html(f'<p class="note">Самый загруженный день недели: <b>{busiest.idxmax()}</b>, '
-                f'в среднем {busiest.max():.1f} визита. Пустые клетки: выходные и дни без приёма.</p>'.replace(".", ",", 1)
-                if busiest.notna().any() else "")
+        shade = alt.Scale(range=["#EEF1FD", "#2536B8"])
+        tooltip = [alt.Tooltip("date:T", title="День", format="%d.%m.%Y"), alt.Tooltip("visits:Q", title="Визитов"),
+                   alt.Tooltip("revenue:Q", title="Выручка, ₽", format=",.0f")]
+
+        def cells(pick):
+            # The clicked day gets a dark outline; the panel below the calendar shows it.
+            return alt.Chart(daily).mark_rect(cornerRadius=2, cursor="pointer").encode(
+                stroke=alt.condition(pick, alt.value("#10162B"), alt.value("#FFFFFF")),
+                strokeWidth=alt.condition(pick, alt.value(2), alt.value(2)),
+                tooltip=tooltip,
+            ).add_params(pick)
+
+        # GitHub-style: weeks as columns, small fixed squares; narrow screens scroll the calendar sideways.
+        pick = alt.selection_point(name="day", fields=["key"], on="click", empty=False)
+        parse = "timeParse(datum.value, '%Y-%m-%d')"
+        calendar = cells(pick).encode(
+            x=alt.X("week:O", title=None, sort="ascending",
+                    axis=alt.Axis(orient="top", labelAngle=0, domain=False, ticks=False, labelAlign="left",
+                                  labelExpr=f"date({parse}) <= 7 ? {months}[month({parse})] : ''")),
+            y=alt.Y("wd:O", title=None, sort=WEEKDAYS, axis=alt.Axis(domain=False, ticks=False)),
+            color=alt.Color("visits:Q", title="визитов", scale=shade,
+                            legend=alt.Legend(orient="bottom", gradientLength=120, titleOrient="left")),
+        ).properties(width=alt.Step(CELL), height=alt.Step(CELL))
+        with st.container(key="cal_scroll"):
+            event = st.altair_chart(calendar, width="content", on_select="rerun", key="cal_w")
+        st.html("""<style>
+            .st-key-cal_scroll { overflow-x: auto; overflow-y: hidden; }
+            .day-panel { border-top: 1px solid var(--line); padding-top: .9rem; }
+            .day-panel h4 { margin: 0 0 .6rem; font-size: 1rem; font-weight: 620; color: var(--ink); }
+            .day-panel dl { display: flex; flex-wrap: wrap; gap: .5rem 2rem; margin: 0 0 .8rem; padding: 0; }
+            .day-panel dl > div { margin: 0; padding: 0; }
+            .day-panel dt { color: var(--ink-3); font-size: .8rem; }
+            .day-panel dd { margin: 0; font-size: 1.2rem; font-weight: 650; color: var(--ink); font-feature-settings: "tnum" 1; }
+            </style>""")
+        picked = chosen_day(event)
+        if picked:
+            day_panel(picked)
+        else:
+            busiest = daily.groupby("wd")["visits"].mean().reindex(WEEKDAYS)
+            st.html(f'<p class="note">Нажмите на день, чтобы увидеть его визиты, выручку и услуги. '
+                    f'Самый загруженный день недели: <b>{busiest.idxmax()}</b>, в среднем '
+                    f'{busiest.max():.1f}'.replace(".", ",") + ' визита. Пустые клетки: дни без приёма.</p>')
 
 ui.anchor("clinic-services")
 left, right = st.columns([1, 1.15], gap="medium")

@@ -1,4 +1,4 @@
-/* three.js scenes (src/ui.py:scene): a dark stage so glowing marks read, HTML labels on top. */
+/* three.js scenes (src/ui.py:scene): a dark stage with solid marks, HTML labels and controls on top. */
 .scene { position: relative; width: 100%; border-radius: 14px; overflow: hidden; font-family: Onest, sans-serif;
   background: radial-gradient(900px 520px at 70% 10%, #1B2774 0%, rgba(27, 39, 116, 0) 70%), #0B1233;
   box-shadow: 0 2px 4px rgba(11, 18, 51, .2), 0 24px 48px -26px rgba(11, 18, 51, .75); color: #E6EAFB; }
@@ -6,7 +6,9 @@
 .labels span { position: absolute; transform: translate(-50%, -50%); color: #C9D1F4; font-size: 12px; font-weight: 500;
   white-space: nowrap; pointer-events: none; background: rgba(11, 18, 51, .72); padding: 2px 8px; border-radius: 6px;
   box-shadow: inset 0 0 0 1px rgba(170, 185, 255, .22); }
-.labels span.tick { background: none; box-shadow: none; color: #8F9AD0; font-size: 11px; padding: 0; }
+.labels span.tick { background: none; box-shadow: none; color: #A9B3E6; font-size: 11px; padding: 0;
+  font-feature-settings: "tnum" 1; }
+.labels span.axis { color: #FFFFFF; font-weight: 600; }
 .tip { position: absolute; z-index: 5; pointer-events: none; opacity: 0; transition: opacity .15s ease-out;
   background: #FFFFFF; color: #10162B; border-radius: 10px; padding: 8px 11px; font-size: 12.5px;
   line-height: 1.45; box-shadow: 0 14px 30px -10px rgba(2, 4, 20, .7); max-width: 260px; }
@@ -16,15 +18,41 @@
 .legend button { font: inherit; font-size: 12.5px; display: flex; align-items: center; gap: 8px; border: 0; cursor: pointer;
   background: rgba(11, 18, 51, .6); color: #DDE2FA; padding: 4px 10px 4px 8px; border-radius: 7px; text-align: left;
   box-shadow: inset 0 0 0 1px rgba(170, 185, 255, .18); transition: background .15s ease-out, opacity .15s ease-out; }
-.legend button i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.legend button i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
 .legend button b { font-weight: 600; margin-left: auto; padding-left: 10px; font-feature-settings: "tnum" 1; }
 .legend button:hover { background: rgba(40, 54, 140, .8); }
 .legend button.off { opacity: .45; }
+.legend button[role="checkbox"] i { width: 11px; height: 11px; border-radius: 3px; box-shadow: inset 0 0 0 2px var(--c); }
+.legend button[role="checkbox"].off { opacity: .6; }
+.legend button[role="checkbox"].off i { background: transparent; }
 .legend button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 1px; }
 .hint { position: absolute; z-index: 4; right: 16px; top: 64px; text-align: right; max-width: 40%; font-size: 12px; color: #9AA5DA; pointer-events: none; }
 .title { position: absolute; z-index: 4; right: 16px; top: 14px; text-align: right; pointer-events: none; }
 .title b { display: block; font-size: 15px; font-weight: 620; color: #FFFFFF; }
 .title span { font-size: 12px; color: #9AA5DA; }
+/* RFM filters: a strip across the top of the stage, changes apply without a Streamlit rerun. */
+.rfm-bar { position: absolute; z-index: 6; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 8px 18px; padding: 12px 16px 22px; background: linear-gradient(#0B1233 55%, rgba(11, 18, 51, 0)); font-size: 12.5px; }
+.rfm-sum { display: flex; align-items: center; gap: 10px; color: #C9D1F4; }
+.rfm-sum b { min-width: 72px; color: #FFFFFF; font-weight: 600; font-feature-settings: "tnum" 1; }
+.rfm-sum input { width: 150px; accent-color: #9AA8FF; cursor: pointer; }
+.rfm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rfm-chip { position: relative; display: flex; align-items: center; gap: 7px; padding: 5px 11px 5px 9px; border-radius: 999px;
+  cursor: pointer; color: #FFFFFF; background: rgba(120, 140, 255, .16); box-shadow: inset 0 0 0 1px rgba(170, 185, 255, .3);
+  transition: background .15s ease-out, color .15s ease-out; user-select: none; }
+.rfm-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rfm-chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px var(--c); }
+.rfm-chip b { font-weight: 600; color: #AEB8EC; font-feature-settings: "tnum" 1; }
+.rfm-chip:hover { background: rgba(120, 140, 255, .26); }
+.rfm-chip:has(input:not(:checked)) { background: transparent; color: #8C96C8; }
+.rfm-chip:has(input:not(:checked)) i { background: transparent; }
+.rfm-chip:has(input:focus-visible) { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+.rfm-total { margin-left: auto; color: #A9B3E6; font-feature-settings: "tnum" 1; }
+.tip-seg { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #48526E; }
+.tip-seg::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.tip dl { display: grid; grid-template-columns: auto auto; gap: 1px 14px; margin: 6px 0 0; }
+.tip dt { color: #5B6480; }
+.tip dd { margin: 0; text-align: right; font-weight: 600; font-feature-settings: "tnum" 1; }
 .fallback { color: #C9D1F4; padding: 2rem; }
 @media (max-width: 640px) {
   .scene { height: 440px !important; }
@@ -32,5 +60,9 @@
   .legend button { font-size: 10.5px; padding: 2px 6px 2px 5px; gap: 5px; }
   .legend button b { display: none; }
   .title { display: none; }
+  .rfm-bar { padding: 8px 10px 16px; gap: 6px 10px; font-size: 11.5px; }
+  .rfm-sum input { width: 110px; }
+  .rfm-chip { padding: 3px 8px 3px 7px; gap: 5px; }
+  .rfm-total { display: none; }
   .hint { top: 10px; left: 10px; right: 10px; max-width: none; text-align: center; }
 }

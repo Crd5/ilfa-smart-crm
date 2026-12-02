@@ -1,5 +1,5 @@
 // Revenue as 3D bars: months along one axis, treatment directions along the other.
-// Drag to turn, wheel to zoom, hover a bar for the exact sum, legend isolates a direction.
+// Turns slowly on its own, hover a bar for the exact sum, legend checkboxes compare several directions.
 const asset = (path) => new URL(`app/static/${path}`, window.location.href).href;
 const scenes = new WeakMap();
 
@@ -44,18 +44,21 @@ async function start(host, state) {
   legend.className = "legend";
   const tooltip = document.createElement("div");
   tooltip.className = "tip";
-  const hint = document.createElement("div");
-  hint.className = "hint";
-  host.append(labels, legend, tooltip, hint);
+  host.append(labels, legend, tooltip);
 
   const box = new THREE.BoxGeometry(1, 1, 1);
   box.translate(0, 0.5, 0);
   let bars = [];
   let anchors = [];
-  let solo = null;
+  let shown = new Set();
   let born = performance.now();
+  let version = null;
 
   state.update = () => {
+    // A Streamlit rerun sends the same data again: keep the scene and the chosen directions.
+    const signature = JSON.stringify([state.data.months, state.data.categories, state.data.values]);
+    if (signature === version) return;
+    version = signature;
     const { months, categories, values, colors, unit } = state.data;
     for (const bar of bars) { world.remove(bar); bar.material.dispose(); }
     for (const child of [...world.children]) { world.remove(child); child.geometry?.dispose(); }
@@ -107,32 +110,44 @@ async function start(host, state) {
     });
     tick(`${state.data.axis} ↑`, new THREE.Vector3(-span / 2 - 0.05, 1.42, -depth / 2), "");
 
+    shown = new Set(categories.map((_, c) => c));
     legend.replaceChildren(...categories.map((category, c) => {
       const button = document.createElement("button");
       button.type = "button";
+      button.setAttribute("role", "checkbox");
+      button.setAttribute("aria-checked", "true");
       button.style.setProperty("--c", colors[c % colors.length]);
       const name = document.createElement("span");
       name.textContent = category;
       const total = document.createElement("b");
       total.textContent = state.data.totals[c];
       button.append(document.createElement("i"), name, total);
-      button.addEventListener("click", () => { solo = solo === c ? null : c; });
+      // Each direction toggles on its own; the last one left cannot be switched off.
+      button.addEventListener("click", () => {
+        if (shown.has(c) && shown.size > 1) shown.delete(c); else shown.add(c);
+        button.setAttribute("aria-checked", String(shown.has(c)));
+      });
       return button;
     }));
-    hint.textContent = state.data.hint || "";
     born = performance.now();
   };
   state.update();
 
-  const view = { theta: 0.62, phi: 0.5, radius: 4.6, auto: true, idleSince: 0 };
+  const view = { theta: 0.62, phi: 0.5, radius: 4.6, idleSince: -1e9, inside: false };
   const pointer = new THREE.Vector2(9, 9);
   let drag = null;
   const canvas = renderer.domElement;
-  canvas.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; view.auto = false; });
+  canvas.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener("pointerenter", () => { view.inside = true; });
   window.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointercancel", () => { drag = null; });
-  canvas.addEventListener("pointerleave", () => { pointer.set(9, 9); tooltip.style.opacity = 0; view.idleSince = performance.now(); });
+  canvas.addEventListener("pointerleave", () => {
+    pointer.set(9, 9);
+    tooltip.style.opacity = 0;
+    view.inside = false;
+    view.idleSince = performance.now();
+  });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     view.radius = Math.min(8, Math.max(2.4, view.radius + e.deltaY * 0.003));
@@ -140,7 +155,6 @@ async function start(host, state) {
   function onMove(e) {
     const rect = canvas.getBoundingClientRect();
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-    view.auto = false;
     view.idleSince = performance.now();
     if (!drag) return;
     view.theta -= (e.clientX - drag.x) * 0.008;
@@ -166,25 +180,25 @@ async function start(host, state) {
   const render = (time) => {
     frame = requestAnimationFrame(render);
     if (document.hidden) return;
-    if (!view.auto && !drag && time - view.idleSince > 4000) view.auto = true;
-    if (view.auto && !reduced) view.theta += 0.0014;
+    // Slow turn by default; it pauses while the cursor is over the bars and resumes after it leaves.
+    if (!drag && !view.inside && time - view.idleSince > 1500 && !reduced) view.theta += 0.0011;
     camera.position.setFromSphericalCoords(view.radius * Math.max(1, 1.15 / camera.aspect), Math.PI / 2 - view.phi, view.theta);
     camera.lookAt(0, 0.35, 0);
 
     // Bars grow from the floor once, staggered by month.
     const grown = reduced ? 1 : Math.min(1, (time - born) / 900);
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects(bars)[0];
+    const hit = raycaster.intersectObjects(bars).find((h) => shown.has(h.object.userData.c));
     const hovered = hit ? hit.object : null;
     bars.forEach((bar, i) => {
       const { height, c } = bar.userData;
       const local = reduced ? 1 : Math.min(1, Math.max(0, grown * 1.6 - (i % 12) * 0.05));
       bar.scale.y = Math.max(0.004, height * (1 - (1 - local) ** 3));
-      const faded = solo !== null && solo !== c;
-      bar.material.opacity += ((faded ? 0.12 : 1) - bar.material.opacity) * 0.15;
+      const faded = !shown.has(c);
+      bar.material.opacity += ((faded ? 0.07 : 1) - bar.material.opacity) * 0.15;
       bar.material.emissiveIntensity = bar === hovered ? 0.7 : 0.18;
     });
-    [...legend.children].forEach((button, c) => button.classList.toggle("off", solo !== null && solo !== c));
+    [...legend.children].forEach((button, c) => button.classList.toggle("off", !shown.has(c)));
     canvas.style.cursor = drag ? "grabbing" : hovered ? "pointer" : "grab";
 
     if (hovered) {
