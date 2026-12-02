@@ -38,7 +38,7 @@ p, li { text-wrap: pretty; }
 /* Top bar: logo, screen tabs, the role and date control on the right (the companion sits in the corner) */
 [data-testid="stHeader"] { background: var(--panel); box-shadow: 0 1px 0 var(--line); }
 /* Room for the role control, so Streamlit moves tabs that do not fit into its "more" menu. */
-[data-testid="stHeader"] [data-testid="stToolbar"] { padding-right: 17rem; }
+[data-testid="stHeader"] [data-testid="stToolbar"] { padding-right: 23rem; }
 [data-testid="stTopNavLink"] { border-radius: 8px; }
 [data-testid="stTopNavLink"][aria-current="page"] { background: var(--cobalt-soft); }
 [data-testid="stTopNavLink"][aria-current="page"] span { color: var(--cobalt-ink); font-weight: 600; }
@@ -47,13 +47,18 @@ p, li { text-wrap: pretty; }
 [data-testid="stTopNavSection"] [data-testid="stMarkdownContainer"] p::after { content: "Ещё"; font-size: .94rem; }
 .st-key-topbar { position: fixed; top: 12px; right: 76px; z-index: 1000001; width: auto !important; }
 .st-key-topbar button { min-height: 36px; padding: 0 .75rem; background: var(--panel); }
-.st-key-topbar button p { font-weight: 600; color: var(--ink); }
+.st-key-topbar button p { font-weight: 500; color: var(--ink-2); }
+.st-key-topbar button strong { font-weight: 600; color: var(--ink); }
 [data-testid="stPopoverBody"] { max-width: min(22rem, calc(100vw - 1rem)) !important; }
 .st-key-topbar button em { font-style: normal; font-weight: 500; color: var(--ink-2); }
 /* Phone: Streamlit folds the tabs into a drawer; its toggle reads as a menu, not an arrow. */
 [data-testid="stExpandSidebarButton"] { border-radius: 10px; }
 [data-testid="stExpandSidebarButton"] span[data-testid="stIconMaterial"] { font-size: 0 !important; }
 [data-testid="stExpandSidebarButton"] span[data-testid="stIconMaterial"]::after { content: "menu"; font-size: 1.5rem; }
+[data-testid="stSidebarCollapseButton"] span[data-testid="stIconMaterial"] { font-size: 0 !important; }
+[data-testid="stSidebarCollapseButton"] span[data-testid="stIconMaterial"]::after { content: "close"; font-size: 1.4rem; }
+/* While the drawer is open, the role control steps aside so the close button stays reachable. */
+body:has([data-testid="stSidebarCollapseButton"] button[aria-expanded="true"]) .st-key-topbar { display: none; }
 [data-testid="stSidebar"] { background: var(--panel); box-shadow: 1px 0 0 var(--line); }
 [data-testid="stSidebarNav"] a { border-radius: 8px; }
 [data-testid="stSidebarNav"] a span { font-size: .94rem; }
@@ -256,7 +261,8 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
 /* 390 */
 @media (max-width: 640px) {
   .st-key-topbar { right: 68px; }
-  .st-key-topbar button em { display: none; }
+  /* Phone: only the role icon; the name and date stay readable for screen readers and inside the menu. */
+  .st-key-topbar button :is(strong, em) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .block-container { padding-top: 5.2rem; padding-left: 1rem; padding-right: 1rem; }
   .page-head h1 { font-size: 1.55rem; }
   [class*="st-key-card_"] { padding: 1rem; }

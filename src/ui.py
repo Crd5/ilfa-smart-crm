@@ -141,7 +141,7 @@ def topbar() -> None:
     """Right side of the top bar: one control that shows the role and the analysis date and opens the settings."""
     name, _, pages, _ = ROLES[role()]
     with st.container(key="topbar"):
-        with st.popover(f"{name} _· {as_of():%d.%m.%Y}_", icon=":material/badge:"):
+        with st.popover(f"**{name}** *· {as_of():%d.%m.%Y}*", icon=":material/badge:"):
             st.radio("Роль", list(ROLES), index=list(ROLES).index(role()), key="role_input",
                      format_func=lambda key: ROLES[key][0], captions=[ROLES[key][3] for key in ROLES],
                      on_change=_switch_role)
