@@ -21,7 +21,7 @@
 .legend button:hover { background: rgba(40, 54, 140, .8); }
 .legend button.off { opacity: .45; }
 .legend button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 1px; }
-.hint { position: absolute; z-index: 4; right: 16px; top: 52px; text-align: right; max-width: 40%; font-size: 12px; color: #9AA5DA; pointer-events: none; }
+.hint { position: absolute; z-index: 4; right: 16px; top: 64px; text-align: right; max-width: 40%; font-size: 12px; color: #9AA5DA; pointer-events: none; }
 .title { position: absolute; z-index: 4; right: 16px; top: 14px; text-align: right; pointer-events: none; }
 .title b { display: block; font-size: 15px; font-weight: 620; color: #FFFFFF; }
 .title span { font-size: 12px; color: #9AA5DA; }

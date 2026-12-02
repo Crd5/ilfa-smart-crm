@@ -183,7 +183,7 @@ async function start(host, state) {
   }
 
   function onUp(e) {
-    if (drag && !drag.moved && e.target === canvas) {
+    if (drag && !drag.moved) {
       const index = pickAt(e);
       if (index !== null) state.pick("pick", state.data.points[index].id);
     }
