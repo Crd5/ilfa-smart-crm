@@ -102,5 +102,4 @@ python -m unittest discover -s tests
 
 - [Аналитика архива](docs/analytics-results.md)
 - [Спецификация](docs/spec.md)
-- [Сценарий проверки с пользователями](docs/custdev.md)
 - [Карта проекта](AGENTS.md)
