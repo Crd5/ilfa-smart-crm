@@ -3,7 +3,7 @@
 from calendar import monthrange
 from collections import defaultdict
 from collections.abc import Iterator
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TypedDict
 
@@ -21,7 +21,12 @@ ZERO = Decimal("0.00")
 KOPECK = Decimal("0.01")
 INACTIVE_DAYS = 180
 TOP_SERVICES_LIMIT = 10
-MONTHLY_COLUMNS = ("month", "visit_count", "visits_with_services", "revenue")
+MONTHLY_COLUMNS = ("month", "visit_count", "visits_with_services", "revenue", "patient_count", "average_check")
+COHORT_COLUMNS = ("cohort", "months_since", "patients", "share")
+FLOW_COLUMNS = ("source", "target", "patients")
+DAILY_COLUMNS = ("day", "visits", "revenue")
+MONTH_DIRECTION_COLUMNS = ("month", "category", "revenue")
+NO_RETURN = "Не вернулись"
 SEASONALITY_COLUMNS = ("month_of_year", "months_observed", "average_visits", "average_revenue")
 TOP_SERVICES_COLUMNS = ("service_id", "service_name", "quantity", "revenue")
 SEGMENT_COLUMNS = (
@@ -70,13 +75,13 @@ def _month_starts(start: date, end: date) -> Iterator[date]:
 
 
 def _seasonality(
-    monthly_rows: list[tuple[date, int, int, Decimal]],
+    monthly_rows: list[tuple],
     coverage_start: date | None,
     coverage_end: date | None,
 ) -> pd.DataFrame:
     observations = defaultdict(list)
     if coverage_start is not None and coverage_end is not None:
-        for month, count, _, revenue in monthly_rows:
+        for month, count, _, revenue, *_ in monthly_rows:
             last_day = month.replace(day=monthrange(month.year, month.month)[1])
             if coverage_start <= month and last_day <= coverage_end:
                 observations[month.month].append((count, revenue))
@@ -133,17 +138,19 @@ def get_dashboard(start: date, end: date, *, session: Session) -> Dashboard:
     has_service = select(1).where(visit_services.c.visit_id == visits.c.id).exists()
     visits_with_services = func.count().filter(has_service)
     monthly_counts = {
-        date(int(row_year), int(row_month), 1): (count, with_services, revenue)
-        for row_year, row_month, count, with_services, revenue in session.execute(
-            select(year, month, func.count(), visits_with_services, func.sum(visits.c.total_amount))
+        date(int(row_year), int(row_month), 1): (count, with_services, revenue, patients)
+        for row_year, row_month, count, with_services, revenue, patients in session.execute(
+            select(year, month, func.count(), visits_with_services, func.sum(visits.c.total_amount),
+                   func.count(func.distinct(visits.c.patient_id)))
             .where(visits.c.visit_date.between(start, end))
             .group_by(year, month)
         )
     }
-    monthly_rows = [
-        (month_start, *monthly_counts.get(month_start, (0, 0, ZERO)))
-        for month_start in _month_starts(start, end)
-    ]
+    monthly_rows = []
+    for month_start in _month_starts(start, end):
+        count, with_services, month_revenue, patients = monthly_counts.get(month_start, (0, 0, ZERO, 0))
+        monthly_rows.append((month_start, count, with_services, month_revenue, patients,
+                             _mean(month_revenue, with_services)))
     visit_count = sum(row[1] for row in monthly_rows)
     service_visit_count = sum(row[2] for row in monthly_rows)
     revenue = sum((row[3] for row in monthly_rows), ZERO)
@@ -220,3 +227,129 @@ def get_segments(as_of: date, *, session: Session) -> pd.DataFrame:
         ))
 
     return pd.DataFrame(rows, columns=SEGMENT_COLUMNS)
+
+
+def _first_of_month(value: date) -> date:
+    return value.replace(day=1)
+
+
+def _months_between(earlier: date, later: date) -> int:
+    return (later.year - earlier.year) * 12 + later.month - earlier.month
+
+
+def get_cohorts(as_of: date, *, session: Session) -> pd.DataFrame:
+    """Retention by month of the first visit.
+
+    cohort is the first day of the first-visit month, months_since counts months
+    after it (0 is the cohort month itself), patients is how many of the cohort
+    visited in that month and share is patients divided by the cohort size.
+    """
+    _require_date(as_of, "as_of")
+    rows = session.execute(
+        select(visits.c.patient_id, visits.c.visit_date)
+        .where(visits.c.visit_date <= as_of, visits.c.patient_id.is_not(None))
+    ).all()
+    if not rows:
+        return pd.DataFrame(columns=COHORT_COLUMNS)
+    frame = pd.DataFrame(rows, columns=["patient_id", "visit_date"])
+    frame["month"] = frame["visit_date"].map(_first_of_month)
+    frame["cohort"] = frame.groupby("patient_id")["month"].transform("min")
+    frame["months_since"] = [_months_between(c, m) for c, m in zip(frame["cohort"], frame["month"])]
+    sizes = frame.groupby("cohort")["patient_id"].nunique()
+    result = (frame.groupby(["cohort", "months_since"])["patient_id"].nunique()
+              .rename("patients").reset_index())
+    result["share"] = (result["patients"] / result["cohort"].map(sizes)).round(4)
+    return result.sort_values(["cohort", "months_since"], ignore_index=True)[list(COHORT_COLUMNS)]
+
+
+def _visit_categories(as_of: date, session: Session) -> pd.DataFrame:
+    """One row per visit with services: patient, date and the category that earned the most."""
+    from src.personalization import load_history  # personalization imports this module
+
+    lines = load_history(as_of, session=session)
+    lines = lines[(lines["service"] != "") & lines["patient_id"].notna()].copy()
+    lines["amount"] = pd.to_numeric(lines["amount"], errors="coerce").fillna(0)
+    by_category = lines.groupby(["visit_id", "patient_id", "visit_date", "category"], as_index=False)["amount"].sum()
+    by_category = by_category.sort_values(["visit_id", "amount", "category"], ascending=[True, False, True])
+    return by_category.drop_duplicates("visit_id").sort_values(["patient_id", "visit_date", "visit_id"])
+
+
+def get_treatment_flows(as_of: date, *, session: Session) -> pd.DataFrame:
+    """Where patients go after the first visit: source and target are service categories.
+
+    The category of a visit is the one with the largest service revenue in it.
+    Patients without a second visit flow to "Не вернулись". source and target
+    can be equal (therapy followed by therapy), so a Sankey needs separate
+    left and right nodes.
+    """
+    _require_date(as_of, "as_of")
+    visits_by_patient = _visit_categories(as_of, session)
+    if visits_by_patient.empty:
+        return pd.DataFrame(columns=FLOW_COLUMNS)
+    pairs = []
+    for _, patient_visits in visits_by_patient.groupby("patient_id", sort=False):
+        categories = patient_visits["category"].tolist()
+        pairs.append((categories[0], categories[1] if len(categories) > 1 else NO_RETURN))
+    result = pd.DataFrame(pairs, columns=["source", "target"]).value_counts().rename("patients").reset_index()
+    return result.sort_values(["patients", "source", "target"], ascending=[False, True, True],
+                              ignore_index=True)[list(FLOW_COLUMNS)]
+
+
+def _validate_range(start: date, end: date) -> None:
+    _require_date(start, "start")
+    _require_date(end, "end")
+    if start > end:
+        raise ValueError("start must be on or before end")
+
+
+def get_daily_visits(start: date, end: date, *, session: Session) -> pd.DataFrame:
+    """Every day of an inclusive range with visit count and revenue (float roubles, chart only)."""
+    _validate_range(start, end)
+    totals = {
+        day: (count, revenue)
+        for day, count, revenue in session.execute(
+            select(visits.c.visit_date, func.count(), func.coalesce(func.sum(visits.c.total_amount), ZERO))
+            .where(visits.c.visit_date.between(start, end))
+            .group_by(visits.c.visit_date)
+        )
+    }
+    rows = []
+    day = start
+    while day <= end:
+        count, revenue = totals.get(day, (0, ZERO))
+        rows.append((day, int(count), float(revenue)))
+        day += timedelta(days=1)
+    return pd.DataFrame(rows, columns=DAILY_COLUMNS)
+
+
+def get_month_direction(start: date, end: date, *, session: Session) -> pd.DataFrame:
+    """Service revenue per month and category (float roubles, chart only).
+
+    Every month of the range is paired with every category that earned money in
+    it at least once, missing pairs are zero, so 3D bars form a full grid.
+    """
+    from src.personalization import category  # personalization imports this module
+
+    _validate_range(start, end)
+    rows = session.execute(
+        select(visits.c.visit_date, services.c.name, visit_services.c.line_amount)
+        .select_from(
+            visit_services.join(visits, visit_services.c.visit_id == visits.c.id)
+            .outerjoin(services, services.c.id == visit_services.c.service_id)
+        )
+        .where(visits.c.visit_date.between(start, end))
+    ).all()
+    frame = pd.DataFrame(rows, columns=["visit_date", "service", "revenue"])
+    if frame.empty:
+        return pd.DataFrame(columns=MONTH_DIRECTION_COLUMNS)
+    names = frame["service"].fillna("").unique()
+    categories = {name: category(name) for name in names}
+    frame["category"] = frame["service"].fillna("").map(categories)
+    frame["month"] = frame["visit_date"].map(_first_of_month)
+    frame["revenue"] = frame["revenue"].astype(float)
+    totals = frame.groupby(["month", "category"])["revenue"].sum()
+    grid = pd.MultiIndex.from_product(
+        [list(_month_starts(start, end)), sorted(frame["category"].unique())], names=["month", "category"],
+    )
+    result = totals.reindex(grid, fill_value=0.0).round(2).reset_index()
+    return result[list(MONTH_DIRECTION_COLUMNS)]

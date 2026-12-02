@@ -32,11 +32,28 @@ class AppSmokeTest(unittest.TestCase):
         create_schema(engine)
         with Session(engine) as session, session.begin():
             seed_demo_data(session)
+        self.engine = engine
         self.enterContext(mock.patch("src.ui.get_engine", return_value=engine))
         st.cache_data.clear()
 
     def test_pages_render_without_exceptions(self):
         app = AppTest.from_file("../app.py", default_timeout=60).run()
+        for page in PAGES:
+            with self.subTest(page=page):
+                app.switch_page(page).run()
+                self.assertFalse(app.exception, [e.value for e in app.exception])
+
+    def test_pages_render_with_saved_calls(self):
+        from src.calls import save_call
+        from src.db.models import Patient
+
+        with Session(self.engine) as session:
+            patient_id = session.query(Patient.id).order_by(Patient.id).first()[0]
+            save_call(patient_id, "Записался", "Администратор", session=session)
+            save_call(patient_id, "Перезвонить", "Администратор", session=session, message="Пациент: Позже")
+        app = AppTest.from_file("../app.py", default_timeout=60)
+        app.session_state["patient_id"] = patient_id
+        app.run()
         for page in PAGES:
             with self.subTest(page=page):
                 app.switch_page(page).run()

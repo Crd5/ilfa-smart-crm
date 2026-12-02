@@ -1,0 +1,45 @@
+/* Floating mascot companion (src/ui.py:companion). */
+.companion { position: fixed; right: 18px; bottom: 14px; z-index: 50;
+  font-family: Onest, sans-serif; }
+.trigger { display: block; margin-left: auto; padding: 0; border: 0; background: transparent;
+  cursor: pointer; border-radius: 14px; }
+.trigger:focus-visible { outline: 2px solid #3346D3; outline-offset: 3px; }
+.trigger img { display: block; width: 90px;
+  filter: drop-shadow(0 8px 10px rgba(20,30,80,.23)); }
+.bubble { position: absolute; bottom: calc(100% + 8px); right: 0;
+  width: min(240px, calc(100vw - 36px)); background: #FFFFFF; color: #141A2E;
+  border-radius: 16px; padding: .7rem .9rem; font-size: .88rem; line-height: 1.45;
+  box-shadow: 0 2px 5px rgba(20,30,60,.08), 0 14px 34px -12px rgba(30,50,130,.38);
+  opacity: 0; transform: translateY(5px); visibility: hidden; pointer-events: none;
+  transition: opacity .18s ease-out, transform .18s ease-out, visibility .18s; }
+.bubble b { display: block; font-size: .74rem; color: #3346D3; margin-bottom: .15rem; }
+.open .bubble { opacity: 1; transform: none; visibility: visible; }
+.chat .bubble { pointer-events: auto; }
+.chips { display: none; flex-wrap: wrap; gap: .3rem; margin-top: .55rem; }
+.chat .chips { display: flex; }
+.chips button { font: inherit; font-size: .78rem; border: 1px solid #D9DFEB; background: #F4F6FB;
+  color: #141A2E; border-radius: 999px; padding: .22rem .6rem; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s; }
+.chips button:hover { border-color: #3346D3; }
+.chips button.on { background: #3346D3; border-color: #3346D3; color: #fff; }
+.chips button:focus-visible { outline: 2px solid #3346D3; outline-offset: 2px; }
+.trigger img { transition: scale .18s ease-out; }
+.trigger { position: relative; }
+@media (min-width: 1720px) and (hover: hover) {
+  /* A soft blue disc behind the white tooth, so he does not melt into the light page. */
+  .trigger::before { content: ""; position: absolute; inset: 14% 6% 0; z-index: -1; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #DDE4FF, #A9B8FF 70%); box-shadow: 0 10px 22px -8px rgba(51,70,211,.55); }
+}
+.trigger:hover img { scale: 1.06; }
+@media (min-width: 1720px) and (hover: hover) {
+  .companion { top: 0; bottom: auto; will-change: transform; }
+  .bubble { bottom: auto; top: 4px; right: calc(100% + 10px); width: 260px; }
+}
+@media (max-width: 1719px), (hover: none) {
+  .companion { top: 5px; right: 12px; bottom: auto; z-index: 1000000; }
+  .trigger { background: radial-gradient(circle at 35% 30%, #E6EBFF, #B8C4FF); border: 2px solid #FFFFFF;
+    box-shadow: 0 6px 16px -4px rgba(51,70,211,.45); padding: 3px; border-radius: 50%; }
+  .trigger img { width: 40px; }
+  .bubble { top: calc(100% + 8px); bottom: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .bubble { transition: none; } }

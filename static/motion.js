@@ -1,4 +1,4 @@
-// Streamlit может добавлять секции и обновлять показатели после запуска компонента.
+// KPI numbers count up once when they first appear. Streamlit may add sections after the component starts.
 export default function () {
   const app = document.querySelector('[data-testid="stMainBlockContainer"]');
   const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -11,13 +11,7 @@ export default function () {
       if (!isIntersecting) continue;
       observer.unobserve(target);
       if (preference.matches) continue;
-      if (target.matches(".facts b")) count(target);
-      else if (target.getBoundingClientRect().top > window.innerHeight * 0.45) {
-        target.animate(
-          [{ opacity: 0.55, translate: "0 8px" }, { opacity: 1, translate: "0 0" }],
-          { duration: 320, easing: "cubic-bezier(.16,1,.3,1)" },
-        );
-      }
+      count(target);
     }
   }, { rootMargin: "0px 0px -24px 0px" });
 
@@ -50,10 +44,10 @@ export default function () {
   }
 
   function register() {
-    for (const element of app.querySelectorAll('.facts, .facts b, [class*="st-key-card_"]')) {
+    for (const element of app.querySelectorAll(".kpi b")) {
       if (seen.has(element)) continue;
       seen.add(element);
-      if (element.matches(".facts b") && !preference.matches) {
+      if (!preference.matches) {
         const bounds = element.getBoundingClientRect();
         if (bounds.height > 0 && bounds.bottom > 0 && bounds.top < window.innerHeight - 24) {
           count(element);

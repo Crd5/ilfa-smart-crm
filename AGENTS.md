@@ -2,8 +2,9 @@
 
 ## Точки входа
 
-- `app.py` регистрирует навигацию Streamlit. `views/` содержит экраны (не `pages/`: эту папку Streamlit подхватывает сам и ломает прямые ссылки) «Сегодня», «Клиника», «Пациент», «Кампания», «Импорт».
-- `src/ui.py` содержит общие стили, карточки, кеш запросов и монтаж компонентов. В `static/` находятся маскот, логотип, JavaScript и локальная копия three.js.
+- `app.py` регистрирует левое меню Streamlit и роли (стартовый экран по роли). `views/` содержит экраны (не `pages/`: эту папку Streamlit подхватывает сам и ломает прямые ссылки) «Сегодня», «Клиника», «Пациент», «Рассылка» (`views/campaign.py`), «Импорт».
+- `src/ui.py`: боковое меню, KPI-полоса, кеш запросов и монтаж компонентов. Стили страницы в `static/style.css`, стили компонентов рядом с их JS (`hero`, `scene`, `companion`). 3D-сцены `static/rfm3d.js` и `static/bars3d.js` монтируются через `ui.scene` и используют локальный three.js из `static/vendor/`.
+- Ловушки: CCv2-компоненты живут в shadow DOM (`e.target` у событий на `window` равен хосту); после правки `src/` перезапускайте `streamlit run`, модули сами не перечитываются.
 - `scripts/import_xls.py` импортирует папку XLS через `src/importer.py`. `scripts/init_db.py` создаёт таблицы, `scripts/seed_demo.py` наполняет синтетическую базу.
 - `src/db/models.py` задаёт схему SQLAlchemy, `src/db/connection.py` читает настройки PostgreSQL из окружения или локального `.env`.
 - `src/analytics.py` считает KPI и RFM, `src/patients.py` возвращает поиск и историю, `src/personalization.py` формирует предложения, `src/economics.py` считает ROI и контрольную группу.
