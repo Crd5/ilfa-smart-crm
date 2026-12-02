@@ -96,7 +96,7 @@ p, li { text-wrap: pretty; }
 
 /* Calls: a dense table, one Streamlit row per patient */
 .st-key-calls_list { gap: 0; }
-.calls-head, .call { display: grid; grid-template-columns: 1.6rem minmax(9rem, 1.1fr) minmax(0, 2fr) 6.5rem; gap: .9rem;
+.calls-head, .call { display: grid; grid-template-columns: 1.6rem minmax(12.5rem, 1.15fr) minmax(0, 1.7fr) 7rem; gap: .9rem;
   align-items: center; }
 .calls-head { color: var(--ink-3); font-size: .78rem; padding: 0 0 .45rem; }
 .calls-head .sum, .call .sum { text-align: right; }
@@ -115,10 +115,11 @@ p, li { text-wrap: pretty; }
 .call .sum { font-weight: 650; color: var(--ink); white-space: nowrap; }
 .call .sum.none { color: var(--ink-3); font-weight: 500; }
 [class*="st-key-callrow_"] [data-testid="stSelectbox"] { min-width: 0; }
+.calls-foot b { color: var(--ink); font-weight: 650; }
 .calls-foot { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; color: var(--ink-2); font-size: .86rem; }
 .progress { flex: 1; min-width: 8rem; max-width: 18rem; height: 6px; border-radius: 3px; background: var(--line-soft); overflow: hidden; }
 .progress i { display: block; height: 100%; width: var(--w); background: var(--cobalt); border-radius: 3px; transition: width .25s ease-out; }
-.saved-at { color: var(--ok); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.saved-at { display: block; font-style: normal; color: var(--ok); font-size: .74rem; font-weight: 600; white-space: nowrap; margin-top: .1rem; }
 
 /* Horizontal bars and plain tables */
 .bars { display: grid; gap: .4rem; }
@@ -137,8 +138,10 @@ p, li { text-wrap: pretty; }
 .plain tbody tr { transition: background .15s ease-out; }
 .plain tbody tr:hover { background: #F7F8FC; }
 .table-scroll { overflow-x: auto; }
-.visits td:nth-child(2), .visits th:nth-child(2), .visits td:nth-child(3), .visits th:nth-child(3) { text-align: left; white-space: normal; }
+.visits td:nth-child(2), .visits th:nth-child(2), .visits td:nth-child(3), .visits th:nth-child(3) { text-align: left; }
+.visits td:nth-child(2) { white-space: normal; }
 .visits td:nth-child(2) { min-width: 10rem; }
+.visits td:nth-child(3) { white-space: nowrap; }
 
 /* Patient card */
 .patient-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
@@ -209,3 +212,9 @@ button[kind="primary"] { box-shadow: 0 6px 14px -8px rgba(51, 70, 211, .9); }
   .plain td:first-child { overflow-wrap: anywhere; }
   .pairs { gap: 1.2rem; }
 }
+
+/* Patient dialog: the patient's answer on the right, the administrator's next line under it */
+.dialog { display: grid; gap: .5rem; }
+.dialog .said { justify-self: end; margin: 0; background: var(--ink); color: #FFFFFF; border-radius: 14px 14px 4px 14px;
+  padding: .5rem .85rem; font-size: .9rem; }
+.history-list span:last-child { color: var(--ink-3); }

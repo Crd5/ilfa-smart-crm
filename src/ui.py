@@ -104,6 +104,15 @@ def sidebar() -> None:
             st.selectbox("Роль", list(ROLES), index=list(ROLES).index(role()), key="role_input",
                          format_func=lambda key: ROLES[key][0], on_change=_switch_role,
                          help="Роль меняет стартовый экран. Все экраны доступны всем.")
+            with st.popover("Сбросить демо", icon=":material/restart_alt:", width="stretch"):
+                st.caption("Удалит все сохранённые результаты звонков, чтобы пройти сценарий заново. "
+                           "Данные пациентов не меняются.")
+                if st.button("Удалить результаты звонков", type="primary", width="stretch"):
+                    removed = reset_demo()
+                    st.session_state.pop("saved_at", None)
+                    for key in [key for key in st.session_state if str(key).startswith("call_")]:
+                        del st.session_state[key]
+                    st.toast(f"Удалено результатов: {removed}.", icon=":material/check:")
 
 
 def _switch_role() -> None:
@@ -140,6 +149,13 @@ def plural(n: int, one: str, few: str, many: str) -> str:
     if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
         return few
     return many
+
+
+def local_time(moment):
+    """A saved timestamp (datetime or pandas Timestamp, timezone aware) in the server's local zone."""
+    if hasattr(moment, "to_pydatetime"):
+        moment = moment.to_pydatetime()
+    return moment.astimezone()
 
 
 def month_label(day) -> str:

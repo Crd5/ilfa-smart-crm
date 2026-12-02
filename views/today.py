@@ -1,3 +1,4 @@
+from datetime import datetime
 from html import escape
 
 import streamlit as st
@@ -44,7 +45,7 @@ calls = (offers.assign(open_work=offers["priority"] >= 90)
          .sort_values(["open_work", "expected_payment", "priority"], ascending=False).head(20))
 ui.companion([
     {"anchor": "top", "pose": "wave", "text": "Здесь оценка суммы за этапы лечения, которые ещё предстоит завершить."},
-    {"anchor": "calls", "pose": "phone", "text": "Звоните сверху вниз. Я ничего не отправляю сам, а результат звонка отметьте справа."},
+    {"anchor": "calls", "pose": "phone", "text": "Звоните сверху вниз. Я ничего не отправляю сам, а результат отметьте справа: он сразу сохраняется в базе."},
     {"anchor": "export", "pose": "clipboard", "text": "Список можно скачать: в файле нет ФИО, только номер пациента и текст."},
 ], faq=[
     ("Откуда эта сумма?", "Сложил доплаты из комментариев врачей. Где суммы нет, взял медианную цену следующего этапа."),
@@ -54,26 +55,47 @@ ui.companion([
     ("Я отправлю сообщения сам?", "Нет. Я только готовлю список и текст, звонит и пишет администратор."),
 ])
 
-OUTCOMES = ["Не звонили", "Записался", "Перезвонить", "Отказ"]
-results = st.session_state.setdefault("call_results", {})
-# Widget state already holds the value picked in this rerun, the results dict catches up inside the loop.
-done = sum(st.session_state.get(f"call_{pid}", results.get(pid, OUTCOMES[0])) != OUTCOMES[0] for pid in calls["patient_id"])
-COLUMNS = [6.4, 1.9, 1.1]
+OUTCOMES = ["Записался", "Перезвонить", "Не дозвонились", "Отказ"]
+COLUMNS = [6.6, 1.8, 1.05]
+
+
+def save(patient_id: int) -> None:
+    outcome = st.session_state.get(f"call_{patient_id}")
+    if outcome:
+        saved = ui.store_call(patient_id, outcome)
+        st.session_state.setdefault("saved_at", {})[patient_id] = saved
+
+
+latest = ui.calls_state().set_index("patient_id")
+saved_at = st.session_state.setdefault("saved_at", {})
+now = datetime.now().astimezone()
+today_calls = latest[[ui.local_time(called).date() == now.date() for called in latest["called_at"]]] if len(latest) else latest
+mine = today_calls[today_calls["role"] == ui.ROLES[ui.role()][0]] if len(today_calls) else today_calls
+done = int(calls["patient_id"].isin(latest.index).sum())
+booked = int((mine["outcome"] == "Записался").sum()) if len(mine) else 0
 
 with st.container(key="card_calls"):
-    ui.panel_head("Кому позвонить сегодня", f"{len(calls)} пациентов · отмечено {done}")
+    ui.panel_head("Кому позвонить сегодня", f"{len(calls)} пациентов, сверху самые крупные суммы")
+    if len(calls):
+        st.html(f'<div class="calls-foot"><span>Отмечено <b>{done}</b> из {len(calls)}</span>'
+                f'<div class="progress"><i style="--w:{done / len(calls):.0%}"></i></div>'
+                f'<span>Мои звонки за сегодня: <b>{len(mine)}</b>, записались <b>{booked}</b></span></div>')
     if calls.empty:
         ui.mascot_status("wave", "Звонков на эту дату нет.", "Проверьте дату анализа в меню слева.")
     else:
         head, outcome_head, _ = st.columns(COLUMNS, vertical_alignment="bottom")
-        head.html('<div class="calls-head"><div></div><div>Пациент</div><div class="why">Повод</div><div class="sum">Ожидаемая сумма</div></div>')
+        head.html('<div class="calls-head"><div></div><div>Пациент</div><div class="why">Повод</div><div class="sum">Сумма</div></div>')
         outcome_head.html('<div class="calls-head" style="display:block">Результат звонка</div>')
     with st.container(key="calls_list"):
         for rank, row in enumerate(calls.itertuples(index=False), start=1):
+            last = latest.loc[row.patient_id] if row.patient_id in latest.index else None
             with st.container(key=f"callrow_{row.patient_id}"):
                 text, outcome, action = st.columns(COLUMNS, vertical_alignment="center")
-                expected = (f'<div class="sum">{ui.money(row.expected_payment)}</div>' if row.expected_payment
-                            else '<div class="sum none">нет суммы</div>')
+                expected = ui.money(row.expected_payment) if row.expected_payment else "нет суммы"
+                status = ""
+                if last is not None:
+                    stamp = ui.local_time(saved_at.get(row.patient_id, last["called_at"]))
+                    status = f'<em class="saved-at" title="Сохранено в базе">Сохранено ✓ {stamp:%H:%M}</em>'
                 rule = ui.RULES.get(row.rule, row.rule)
                 tone = ui.TONE_LABELS[row.tone].lower()
                 text.html(f"""<div class="call">
@@ -82,19 +104,18 @@ with st.container(key="card_calls"):
                       <span>{ui.SEGMENTS.get(row.segment, "")} · тон: {tone}</span></div>
                     <div class="why">{ui.chip(rule, ui.RULE_COLORS.get(row.rule, "#69728C"))}
                       <p title="{escape(row.reason)}">{escape(row.reason)}</p></div>
-                    {expected}</div>""")
-                results[row.patient_id] = outcome.selectbox(
-                    "Результат звонка", OUTCOMES, index=OUTCOMES.index(results.get(row.patient_id, OUTCOMES[0])),
-                    key=f"call_{row.patient_id}", label_visibility="collapsed",
+                    <div class="sum{"" if row.expected_payment else " none"}">{expected}{status}</div></div>""")
+                current = last["outcome"] if last is not None and last["outcome"] in OUTCOMES else None
+                outcome.selectbox(
+                    "Результат звонка", OUTCOMES, index=OUTCOMES.index(current) if current else None,
+                    placeholder="Отметить…", key=f"call_{row.patient_id}", label_visibility="collapsed",
+                    on_change=save, args=(int(row.patient_id),),
                 )
                 if action.button("Карточка", key=f"open_{row.patient_id}", width="stretch"):
                     ui.open_patient(row.patient_id)
-    if len(calls):
-        st.html(f'<div class="calls-foot"><span>Отмечено {done} из {len(calls)}</span>'
-                f'<div class="progress"><i style="--w:{done / len(calls):.0%}"></i></div></div>')
 
 export = calls[["patient_id", "rule", "reason", "message"]].assign(
-    result=[results.get(pid, OUTCOMES[0]) for pid in calls["patient_id"]],
+    result=[latest.loc[pid, "outcome"] if pid in latest.index else "" for pid in calls["patient_id"]],
     rule=lambda frame: frame["rule"].map(ui.RULES),
 )
 ui.anchor("export")
