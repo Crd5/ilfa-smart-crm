@@ -4,7 +4,7 @@
     python docs/deck/build_deck.py --no-render
 
 Design system: dark pixel background in muted blue, margins 0.75 in, three text sizes
-(34 pt titles, 54 pt figures, 18 pt body, 15 pt labels), one idea per slide, no boxes for notes.
+(34 pt titles, 54 pt figures, 18 pt body, 15 pt labels), one idea per slide.
 Everything that needs explaining goes to the speaker notes. Only Arial is used.
 Charts come from docs/deck/make_charts.py, numbers from docs/deck/facts.json.
 """
@@ -59,7 +59,9 @@ def num(value):
 
 def glue(text):
     """Keep one- and two-letter words with the next word, as Russian typesetting expects."""
-    return re.sub(r"(?<![\w-])([а-яёА-ЯЁA-Za-z]{1,2}) ", "\\1\u00a0", text)
+    text = re.sub(r"(?<![\w-])([а-яёА-ЯЁA-Za-z]{1,2}) ", "\\1\u00a0", text)
+    # A number stays with its unit: "129 млн руб.", "5 %", "316 тыс."
+    return re.sub(r"(\d) (млн|тыс|руб|%|дн)", "\\1\u00a0\\2", text).replace("млн руб", "млн\u00a0руб")
 
 
 def mln(value):
@@ -122,10 +124,33 @@ def prepare_assets():
         qr = qrcode.QRCode(border=2, box_size=12, error_correction=qrcode.constants.ERROR_CORRECT_M)
         qr.add_data(url)
         qr.make_image(fill_color="#0D132E", back_color="white").save(BUILD / f"{name}.png")
+    meme(BUILD / "meme.png")
+    shot = Image.open(ASSETS / "screens" / "rfm3d-site.png").convert("RGBA")
+    corners = Image.new("L", shot.size, 0)  # the screenshot has white rounded corners
+    ImageDraw.Draw(corners).rounded_rectangle([3, 3, shot.width - 4, shot.height - 4], radius=40, fill=255)
+    shot.putalpha(corners)
+    shot.save(BUILD / "rfm3d-site.png")
+    cat = Image.open(ASSETS / "fun" / "cat.png").convert("RGBA")
+    cat.resize((cat.width * 4, cat.height * 4), Image.LANCZOS).save(BUILD / "cat.png")
     for _, _, key, face in TEAM:
         found = sorted((ASSETS / "team").glob(f"{key}.*"))
         if found:
             round_photo(found[0], BUILD / f"team-{key}.png", face)
+
+
+def meme(path):
+    """The Drake template with our own captions: rejected on top, approved below."""
+    from PIL import ImageFont
+    im = Image.open(ASSETS / "fun" / "drake-template.jpg").convert("RGB")
+    draw = ImageDraw.Draw(im)
+    font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 64)
+    for top, lines in [(0, ["Открывать", "8 652 XLS", "по одному"]), (600, ["Список", "звонков", "с поводом", "и суммой"])]:
+        height = len(lines) * 78
+        y = top + (600 - height) / 2
+        for line in lines:
+            draw.text((900, y), line, font=font, fill="#141A2E", anchor="ma")
+            y += 78
+    im.save(path, quality=92)
 
 
 def mascot(name):
@@ -205,20 +230,20 @@ def picture(slide, path, x, y, w=None, h=None, fit=None, align="center", valign=
                                     Inches(w) if w else None, Inches(h) if h else None)
 
 
-def base(prs, title, notes, bg="bg.png", title_w=9.4):
+def base(prs, title, notes, bg="bg.png", title_w=9.4, title_y=1.15):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.shapes.add_picture(str(BUILD / bg), 0, 0, prs.slide_width, prs.slide_height)
     picture(slide, ASSETS / "dsclub-logo.png", X0, 0.45, h=0.42)
     if title:
-        textbox(slide, X0, 1.15, title_w, 1.3, title, size=TITLE, bold=True, spacing=1.0)
+        textbox(slide, X0, title_y, title_w, 1.3, title, size=TITLE, bold=True, spacing=1.0)
     slide.notes_slide.notes_text_frame.text = notes.strip()
     return slide
 
 
-def figure(slide, x, y, w, value, label, value_color=TEXT):
-    """A figure with its label under a thin rule."""
-    textbox(slide, x, y, w - 0.3, 0.9, value, size=FIGURE, bold=True, color=value_color, spacing=1.0)
-    textbox(slide, x, y + 0.95, w - 0.3, 0.8, label, size=LABEL, color=MUTED)
+def figure(slide, x, y, w, value, label, value_color=TEXT, value_size=FIGURE):
+    """A large figure with a short label under it."""
+    textbox(slide, x, y, w - 0.3, 0.9, value, size=value_size, bold=True, color=value_color, spacing=1.0)
+    textbox(slide, x, y + value_size / 72 + 0.2, w - 0.3, 0.8, label, size=LABEL, color=MUTED)
 
 
 def mascot_right(slide, name, top=2.6, width=2.3):
@@ -227,20 +252,23 @@ def mascot_right(slide, name, top=2.6, width=2.3):
 
 # ---------- slides ----------
 
+CUSTDEV = json.loads((DECK / "custdev.json").read_text())
+
+
 def s01_title(prs):
     s = base(prs, None, bg="bg-title.png", notes="""
-Привет, мы команда Ilfa Smart CRM.
-Взяли архив стоматологии: 8 652 XLS-карточки визитов за год. Сделали из него базу и рабочий экран администратора: кому позвонить сегодня, почему и каким тоном.
-Дальше: данные, архитектура, алгоритм сигналов, 3D-облако и демо.
+Привет, мы команда Ilfa Smart CRM: Артём Басянцан, Иван Мирошкин и Максим Чибисов.
+Взяли архив стоматологии «Ильфа»: 8 652 XLS-карточки визитов за год. Сделали из него базу, аналитику и рабочий экран: кому из пациентов позвонить сегодня, почему, каким тоном и сколько это принесёт.
+Дальше: данные, фишки, архитектура, 3D-карта, персонализация, экономика и демо.
 
 Вопросы жюри:
 - Это реальные данные? Да, архив клиники за октябрь 2025 – сентябрь 2026. Имена пациентов и врачей на экране заменены.
 - Почему Streamlit? За хакатон важнее были данные и алгоритм. Тяжёлые запросы кешируются, 3D сделано своим компонентом на three.js.
 """)
-    textbox(s, X0, 2.5, 7.6, 1.2, "Ilfa Smart CRM", size=60, bold=True, spacing=1.0)
-    textbox(s, X0, 3.65, 6.4, 1.0, "Кому из пациентов стоматологии позвонить сегодня и почему", size=24,
+    textbox(s, X0, 2.35, 7.6, 1.2, "Ilfa Smart CRM", size=60, bold=True, spacing=1.0)
+    textbox(s, X0, 3.5, 6.4, 1.0, "Кому из пациентов стоматологии позвонить сегодня и почему", size=24,
             color=MUTED, spacing=1.15)
-    textbox(s, X0, 6.55, 6, 0.4, "Артём, Иван, Максим", size=LABEL, color=MUTED)
+    textbox(s, X0, 6.3, 7.0, 0.5, "Артём Басянцан, Иван Мирошкин, Максим Чибисов", size=BODY, color=TEXT)
     picture(s, mascot("hero"), 7.3, 1.1, fit=(5.3, 5.8), align="right", valign="bottom")
 
 
@@ -249,9 +277,9 @@ def s02_problem(prs):
     patients = sum(v["patients"] for v in sig.values())
     money = mln(sum(v["money"] for v in sig.values()))
     s = base(prs, f"Незавершённое лечение теряется в {num(FACTS['visits'])} разрозненных файлах", notes=f"""
-Клиника хранит каждый визит отдельным XLS. История одного пациента рассыпана по десяткам файлов.
+У клиники нет API к медицинской системе, единственный способ достать данные: выгрузка XLS, по файлу на визит. История одного пациента рассыпана по десяткам файлов.
 Больнее всего теряется незавершённое лечение: поставили имплант и не вернулись за коронкой, начали брекеты и пропали.
-Мы нашли {patients} таких пациентов, это около {money} млн руб. ожидаемых оплат. Администратору нужен короткий список с причиной звонка.
+Мы нашли {patients} таких пациентов, это около {money} млн руб. ожидаемых оплат. Администратору нужен короткий список с причиной звонка, маркетологу рассылка не «одна на всех».
 
 Вопросы жюри:
 - Откуда {money} млн? Сумма ожидаемых оплат по сигналам: сумма из комментария («доплата 60000») или медианная цена следующего этапа.
@@ -260,7 +288,7 @@ def s02_problem(prs):
     rows = [
         ("Визит хранится отдельным XLS", "историю пациента собирают вручную"),
         ("Имплант без коронки никто не видит", "пациент не вернулся, и о нём забыли"),
-        ("Звонят без приоритета", "непонятно, кому звонить первым и что сказать"),
+        ("Рассылки одинаковые для всех", "непонятно, кому звонить первым и что сказать"),
     ]
     for i, (head, body) in enumerate(rows):
         y = TOP + 0.15 + i * 1.3
@@ -272,105 +300,194 @@ def s02_problem(prs):
 
 def s03_data(prs):
     f = FACTS
-    s = base(prs, f"За год {num(f['patients'])} пациентов принесли клинике {f['revenue'] / 1e6:.0f} млн руб.", notes=f"""
-Архив за 12 месяцев, октябрь 2025 – сентябрь 2026: {num(f['visits'])} визитов, {num(f['lines'])} строк услуг из прайса на {f['services']} позиций.
-Ортодонтия даёт {f['ortho_share']} % выручки услуг, это самое большое направление.
-Импорт прошёл без единой ошибки. Повторный импорт тех же файлов добавляет ноль визитов: дубли отсекаются по SHA-256.
+    m = f["monthly"]
+    s = base(prs, f"За год {num(f['patients'])} пациентов принесли клинике {f['revenue'] / 1e6:.0f} млн руб.",
+             title_w=11.6, notes=f"""
+Архив за 12 месяцев: {num(f['visits'])} визитов, {num(f['lines'])} строк услуг из прайса на {f['services']} позиций.
+График: выручка по месяцам. Пик в феврале, {m['peak_revenue']:.1f} млн, провал в октябре, {m['low_revenue']:.1f} млн: сезонность видна, рассылки стоит запускать перед спадом.
+Ортодонтия даёт {f['ortho_share']} % выручки услуг, это самое большое направление. Импорт прошёл без единой ошибки, повторная загрузка тех же файлов добавляет ноль визитов.
 
 Вопросы жюри:
 - Были грязные данные? {num(f['no_lines'])} карточек с суммой, но без строк услуг (предоплата, оплата частями). В выручку визита идут, в выручку услуг нет. ФИО врачей внутри названий услуг убираем при показе.
-- Как делили на направления? 10 regex-правил по названию услуги, порядок важен. На «Прочее» приходится 0,6 % выручки.
+- Как делили на направления? 10 правил по названию услуги, порядок важен. На «Прочее» приходится 0,6 % выручки.
 - Что если файл битый? Шапку каждого файла проверяем, плохой файл попадает в отчёт импорта, а не в базу.
-""")
-    figs = [
-        (num(f["visits"]), "визитов в архиве"),
-        (num(f["lines"]), "строк услуг"),
-        (f"{f['ortho_share']} %", "выручки даёт ортодонтия"),
-        ("0", "ошибок импорта"),
-    ]
+""".replace(".", ",", 0))
+    textbox(s, X0, TOP, 8.0, 0.4, "Выручка по месяцам, млн руб.", size=LABEL, color=MUTED)
+    picture(s, CHARTS / "monthly.png", X0 - 0.05, TOP + 0.45, fit=(8.1, 3.6), align="left", valign="top")
+    figs = [(num(f["visits"]), "визитов за 12 месяцев"),
+            (f"{f['ortho_share']} %", "выручки услуг даёт ортодонтия"),
+            ("0", "ошибок при импорте всех файлов")]
     for i, (v, lab) in enumerate(figs):
-        figure(s, X0 + (i % 2) * 3.9, TOP + 0.2 + (i // 2) * 2.0, 3.9, v, lab)
-    mascot_right(s, "laptop", top=2.4, width=4.0)
+        figure(s, 9.3, TOP + i * 1.45, 3.6, v, lab, value_size=TITLE + 6)
 
 
-def s04_architecture(prs):
-    s = base(prs, f"{num(FACTS['visits'])} XLS попадают в PostgreSQL без дублей, а оттуда в список звонков",
-             title_w=11.6, notes="""
-Слева направо. Импорт читает XLS через xlrd, проверяет шапку и считает SHA-256 файла. Хеш и номер карточки уникальны в базе, поэтому повторный импорт ничего не задваивает.
-Визит и его строки услуг пишутся одной транзакцией. Деньги в NUMERIC(14,2), читаем как Decimal, без float.
-Аналитика и правила на pandas и SQLAlchemy, интерфейс Streamlit, 3D-облако на three.js.
-Схема БД: patients, visits, visit_services, services, doctors и журнал import_runs. Врач закреплён за строкой услуги, а не за визитом: в одном визите бывает несколько врачей.
+def s04_features(prs):
+    s = base(prs, "Основные фишки", notes="""
+Пять вещей, которые отличают наш прототип.
+1. Экран «Сегодня»: готовый список звонков. У каждого пациента повод, причина из истории и ожидаемая сумма.
+2. Повод и тон: сообщение подбирается под историю лечения, родителю, пациенту с имплантом и всем остальным по-разному.
+3. 3D-карта пациентов: давность, частота и сумма в одной сцене, клик открывает карточку.
+4. Рассылка с контрольной группой: 20 % пациентов сообщение не получают, разница в возвратах и есть эффект.
+5. Импорт: вся папка из 8 652 XLS загружается за один прогон, повторная загрузка не создаёт дублей, ошибки видны в отчёте.
 
 Вопросы жюри:
-- Что если файл придёт дважды или изменится? Тот же файл отсекается по хешу. Изменённый файл с тем же номером карточки уходит в отчёт как конфликт, база не портится.
-- Как масштабировать? Импорт потоковый, по транзакции на файл. Аналитика кешируется в st.cache_data и общая для всех сессий.
-- Почему без миграций? Base.metadata.create_all создаёт недостающие таблицы, схема маленькая. Для продакшена добавим Alembic.
+- Что из этого работает вживую? Всё пять, это экраны демо: «Сегодня», «Пациент», «Клиника», «Рассылка», «Импорт».
 """)
-    steps = [("XLS", "xlrd"), ("Импорт", "SHA-256"), ("PostgreSQL", "NUMERIC(14,2)"), ("Правила", "pandas, regex"),
-             ("Интерфейс", "Streamlit, three.js")]
-    bw = 2.0
-    gap = (XW - 5 * bw) / 4
-    y = TOP + 0.9
-    for i, (head, tech) in enumerate(steps):
-        x = X0 + i * (bw + gap)
-        accent = i in (1, 3)
-        shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, bw, 1.3, fill=COBALT if accent else PANEL,
+    items = [("Список звонков на сегодня", "кому позвонить, почему и на какую сумму"),
+             ("Повод и тон под историю лечения", "родителю, после импланта, всем остальным"),
+             ("3D-карта пациентов", "RFM-сегменты, клик открывает карточку"),
+             ("Рассылка с контрольной группой", "20 % без сообщения, эффект виден в цифрах"),
+             ("Импорт 8 652 XLS без дублей", "одной кнопкой, с отчётом об ошибках")]
+    for i, (head, body) in enumerate(items):
+        col, row = (0, i) if i < 3 else (1, i - 3)
+        x, y = X0 + col * 5.9, TOP + row * 1.3
+        textbox(s, x, y - 0.05, 0.7, 0.8, str(i + 1), size=TITLE + 6, bold=True, color=ACCENT, spacing=1.0)
+        textbox(s, x + 0.75, y, 4.8, 0.4, head, bold=True)
+        textbox(s, x + 0.75, y + 0.42, 4.8, 0.4, body, size=LABEL, color=MUTED)
+    mascot_right(s, "pointer", top=5.15, width=2.2)
+
+
+def s05_architecture(prs):
+    s = base(prs, "Архитектура: от выгрузки XLS до звонка", title_w=11.6, title_y=0.95, notes="""
+Самый важный слайд. Слева направо.
+Клиника выгружает карточки XLS из своей медицинской информационной системы (МИС), API у неё нет.
+Импорт разбирает каждую карточку, чистит данные и защищает от повторной загрузки: у каждого файла есть цифровой отпечаток (SHA-256), второй раз тот же файл не попадёт. Визит и его услуги пишутся одной транзакцией.
+База PostgreSQL, работаем через SQLAlchemy: пациенты, визиты, услуги, врачи и результаты звонков. Деньги храним с точностью до копейки (тип NUMERIC), без ошибок округления.
+Дальше три ветки: аналитика (KPI, LTV, RFM, когорты, сезонность), персонализация (повод, тон, ожидаемая сумма) и экономика (контрольная группа 20 %, прогноз возврата).
+Всё это видно в интерфейсе на Streamlit: 5 экранов, роли, 3D-сцены на three.js. Хостинг Streamlit Cloud, база в Supabase.
+Внизу: 57+ автотестов и отдельный скрипт, который пересчитывает цифры из исходных XLS своим кодом и сверяет с нашими.
+
+Вопросы жюри:
+- Почему врач на строке услуги, а не на визите? В одном визите бывает несколько врачей, так выработка считается честно.
+- Как масштабировать? Импорт по файлу на транзакцию, аналитика кешируется и общая для всех пользователей. Для МИС нужен только новый адаптер на входе.
+- Что если файл изменится? Тот же номер карточки с другим содержимым уходит в отчёт как конфликт, база не портится.
+""")
+    top, bottom = 2.1, 6.35
+    mid = (top + bottom) / 2
+
+    def block(x, y, w, h, head, body, accent=False, head_lines=1):
+        shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, w, h, fill=COBALT if accent else PANEL,
               line=None if accent else LINE)
-        textbox(s, x, y + 0.27, bw, 0.4, head, bold=True, align=PP_ALIGN.CENTER)
-        textbox(s, x, y + 0.72, bw, 0.35, tech, size=LABEL, color="D3DAFF" if accent else MUTED, align=PP_ALIGN.CENTER)
-        if i < len(steps) - 1:
-            connector(s, x + bw + 0.07, y + 0.65, x + bw + gap - 0.07, y + 0.65, color=ACCENT, width=1.6, head=True)
+        textbox(s, x + 0.15, y + 0.15, w - 0.3, 0.35 * head_lines, head, size=BODY, bold=True, spacing=1.0)
+        textbox(s, x + 0.15, y + 0.25 + 0.33 * head_lines, w - 0.3, h - 0.3 - 0.33 * head_lines, body, size=LABEL - 1,
+                color="D3DAFF" if accent else MUTED, spacing=1.05)
+
+    cols = [1.85, 2.1, 2.25, 2.45, 2.0]
+    gap = (XW - sum(cols)) / 4
+    xs = [X0 + sum(cols[:i]) + gap * i for i in range(5)]
+    h_main = 2.4
+    block(xs[0], mid - h_main / 2, cols[0], h_main, "Выгрузки XLS", "из МИС клиники, по файлу на визит",
+          head_lines=2)
+    block(xs[1], mid - h_main / 2, cols[1], h_main, "Импорт и очистка",
+          "разбор карточек, защита от повторной загрузки", accent=True, head_lines=2)
+    block(xs[2], mid - h_main / 2, cols[2], h_main, "База PostgreSQL",
+          "через SQLAlchemy: пациенты, визиты, услуги, врачи, звонки", head_lines=2)
+    branches = [("Аналитика", "KPI, LTV, RFM, когорты, сезонность"),
+                ("Персонализация", "повод, тон, ожидаемая сумма"),
+                ("Экономика", "контрольная группа 20 %, прогноз")]
+    bh = 1.25
+    bgap = (bottom - top - 3 * bh) / 2
+    for i, (head, body) in enumerate(branches):
+        y = top + i * (bh + bgap)
+        block(xs[3], y, cols[3], bh, head, body, accent=(i == 1))
+        connector(s, xs[2] + cols[2] + 0.06, mid, xs[3] - 0.06, y + bh / 2, color=ACCENT, width=1.4, head=True)
+        connector(s, xs[3] + cols[3] + 0.06, y + bh / 2, xs[4] - 0.06, top + 1.0, color=ACCENT, width=1.4,
+                  head=True)
+    block(xs[4], top, cols[4], 2.0, "Интерфейс", "Streamlit: 5 экранов, роли, 3D на three.js")
+    block(xs[4], bottom - 1.45, cols[4], 1.45, "Хостинг", "Streamlit Cloud, база в Supabase")
+    connector(s, xs[4] + cols[4] / 2, top + 2.0 + 0.06, xs[4] + cols[4] / 2, bottom - 1.45 - 0.06, color=MUTED,
+              head=True)
+    for i in range(2):
+        connector(s, xs[i] + cols[i] + 0.06, mid, xs[i + 1] - 0.06, mid, color=ACCENT, width=1.4, head=True)
+    textbox(s, X0, 6.65, XW, 0.4, [[("Проверка: ", {"bold": True, "color": TEXT}),
+                                    ("57+ автотестов и сверка всех цифр с независимым пересчётом из исходных XLS", {})]],
+            size=LABEL, color=MUTED)
 
 
 def s06_rfm(prs):
     seg = FACTS["segments"]
-    s = base(prs, f"{seg['Давно не были']} пациентов не были в клинике полгода и дольше", notes=f"""
-Каждый пациент здесь точка: давность, частота визитов, сумма. Классический RFM, но в 3D сразу видно кластеры.
-Сегменты: «Давно не были» от 180 дней, «Ценные» сумма от 75-го перцентиля, «Постоянные» от двух визитов, остальные «Разовые». Самый большой сегмент «Давно не были», {seg['Давно не были']} человек: с них начинается кампания возврата.
-На сайте облако на three.js: вращается, по клику открывается карточка пациента. На слайде тот же расчёт, отрисованный matplotlib.
-Эффект кампании меряем как A/B: 20 % пациентов в контрольной группе, им не звоним.
+    s = base(prs, f"{seg['Давно не были']} пациента не приходили больше полугода", title_w=11.8,
+             notes=f"""
+Каждая точка: пациент. По осям: сколько дней прошло с последнего визита, сколько было визитов, сколько потратил (логарифмическая шкала).
+Цвета: «Дорогое лечение» (верхняя четверть по сумме, {seg['Ценные']}), «Регулярные» (от двух визитов, {seg['Постоянные']}), «Пришли один раз» ({seg['Разовые']}), «Давно не были» (от 180 дней, {seg['Давно не были']}).
+Красное облако справа: самая большая группа, с неё начинается кампания возврата. Это скриншот живого экрана «Клиника»: сцена на three.js вращается, фильтр по сумме, клик по точке открывает карточку пациента.
 
 Вопросы жюри:
-- Почему логарифм по осям? Суммы от тысячи до миллиона рублей, в линейной шкале все точки в углу.
-- Как устроена контрольная группа? SHA-256 от ID пациента, остаток от деления на 100 меньше 20. Пациент всегда в одной группе, разбиение воспроизводимо.
+- Почему логарифм? Суммы от тысячи до миллиона рублей, в линейной шкале все точки в углу.
 - Почему порог 180 дней? Для стоматологии это два плановых осмотра. Порог в одной константе.
+- Зачем 3D, если есть 2D? Три измерения RFM видно сразу, без трёх отдельных графиков; кластеры читаются глазами.
 """)
-    picture(s, CHARTS / "rfm3d.png", X0 - 0.25, TOP - 0.4, fit=(7.7, 4.85), align="left")
-    figure(s, 8.55, TOP + 0.2, 4.33, "20 %", "пациентов в контрольной группе: эффект меряем как A/B")
-    mascot_right(s, "cube", top=4.55, width=2.4)
+    picture(s, BUILD / "rfm3d-site.png", X0, 2.05, fit=(XW, H - 2.05 - 0.3), valign="top")
 
 
 def s07_tone(prs):
-    t = FACTS["tones"]
-    s = base(prs, "Тон сообщения выбирается по истории лечения пациента", notes=f"""
-Мы не знаем возраст и семью пациента, зато знаем, что он лечил. Отсюда тон.
-Была детская стоматология: пишем родителю, что врач работает с детьми без спешки. Импланты или ортопедия: говорим про гарантию и контрольный визит. Всем остальным спокойное «мы помним о вас».
-Из {num(FACTS['offers'])} готовых предложений: {t.get('parent', 0)} в тоне «Родителю», {t.get('reliability', 0)} «Надёжность», {t.get('care', 0)} «Забота».
+    r = FACTS["reasons"]
+    s = base(prs, "Повод из истории лечения определяет тон и текст", title_w=11.6, notes=f"""
+Как в кейсе: сообщение должно звучать как забота, а не реклама. Сервис сам находит повод в истории, выбирает тон и собирает текст.
+Четыре примера: после импланта приглашаем на гигиену и говорим про гарантию; тем, кто делал только гигиену, мягко предлагаем осмотр; родителю обещаем лечение без боли; после ортопедии напоминаем, что контрольный визит сохраняет гарантию.
+Справа: сколько пациентов с каждым поводом на 30.09.2026, всего {num(FACTS['offers'])}. Самый массовый повод: «Пришли один раз», {r.get('Пришли один раз', 0)} человек.
 
 Вопросы жюри:
 - Почему не LLM? Текст должен быть проверяемым и одинаковым для одинаковых случаев. Шаблоны пишет клиника, правило выбора тона одно и видно в коде.
-- Можно ли поменять текст? Да, шаблоны в одном словаре, клиника правит их без программиста.
+- Возраст и семья в данных есть? Нет. Тон выбираем по истории: была детская стоматология, значит пишем родителю.
 """)
-    tones = [("Родителю", t.get("parent", 0), "была детская стоматология",
-              "«Врач работает с детьми без спешки и объясняет каждый шаг»"),
-             ("Надёжность", t.get("reliability", 0), "импланты или ортопедия",
-              "«На выполненные работы действует гарантия клиники»"),
-             ("Забота", t.get("care", 0), "все остальные",
-              "«Мы помним, что лечение ещё не завершено»")]
-    cw, gap = 2.9, 0.3
-    for i, (name, count, _when, quote) in enumerate(tones):
-        x = X0 + i * (cw + gap)
-        textbox(s, x, TOP + 0.2, cw, 0.9, num(count), size=FIGURE, bold=True, spacing=1.0)
-        textbox(s, x, TOP + 1.15, cw, 0.4, name, bold=True)
-        textbox(s, x, TOP + 1.75, cw, 1.4, quote, size=LABEL, color=MUTED, spacing=1.15)
-    mascot_right(s, "phone", top=2.5, width=2.15)
+    rows = [("Имплант больше года назад", "Надёжность",
+             "«Приглашаем на гигиену после установки импланта. На работы действует гарантия»"),
+            ("Делал только гигиену", "Забота", "«Если вам удобно, подберём время для профилактического осмотра»"),
+            ("Ребёнок лечился у нас", "Родителю", "«Пора на детский осмотр. Врач работает без спешки, лечим без боли»"),
+            ("Ортопедия, этап не закрыт", "Надёжность", "«Подберём время для следующего этапа, визит сохраняет гарантию»")]
+    textbox(s, X0, TOP - 0.05, 2.4, 0.3, "Повод", size=LABEL, color=MUTED)
+    textbox(s, X0 + 2.35, TOP - 0.05, 1.5, 0.3, "Тон", size=LABEL, color=MUTED)
+    textbox(s, X0 + 3.85, TOP - 0.05, 3.3, 0.3, "Текст", size=LABEL, color=MUTED)
+    for i, (reason, tone_, text) in enumerate(rows):
+        y = TOP + 0.4 + i * 0.95
+        connector(s, X0, y - 0.1, X0 + 7.15, y - 0.1)
+        textbox(s, X0, y, 2.2, 0.8, reason, size=LABEL + 1, bold=True)
+        textbox(s, X0 + 2.35, y, 1.5, 0.8, tone_, size=LABEL + 1, color=ACCENT, bold=True)
+        textbox(s, X0 + 3.85, y, 3.3, 0.85, text, size=LABEL - 1, color=MUTED, spacing=1.05)
+    textbox(s, 8.3, TOP - 0.05, 4.3, 0.3, f"Поводы у {num(FACTS['offers'])} пациентов", size=LABEL, color=MUTED)
+    picture(s, CHARTS / "reasons.png", 8.2, TOP + 0.35, fit=(4.45, 3.9), align="left", valign="top")
 
 
-def s08_demo(prs):
+def s08_economics(prs):
+    e = FACTS["economics"]
+    thousand = lambda v: f"{v / 1000:.0f} тыс. руб."  # noqa: E731
+    s = base(prs, f"Одна рассылка вернёт около {e['extra']:.0f} пациентов и {thousand(e['revenue'])}",
+             title_w=11.6, notes=f"""
+Расчёт на реальных данных, как на экране «Рассылка». Аудитория: {num(e['audience'])} пациентов с поводом. 80 % ({num(e['test'])}) получают сообщение, 20 % ({num(e['control'])}) в контрольной группе.
+Если сообщение поднимет возврат на 5 %, вернутся ещё около {e['extra']:.0f} человек. Медианный чек их визита {num(int(e['check']))} руб., итого около {thousand(e['revenue'])} за одну рассылку. Осторожный диапазон 3–8 %: от {thousand(e['revenue_low'])} до {thousand(e['revenue_high'])}.
+Это прогноз. Факт покажет контрольная группа: через 30 дней сравниваем долю вернувшихся в двух группах, разница и есть эффект.
+Дорожная карта: пилот на одной клинике, затем прямое подключение к МИС вместо ручной выгрузки, затем мессенджеры и запись онлайн из сообщения.
+
+Вопросы жюри:
+- Почему 5 %? Это осторожная оценка для одной рассылки, на экране её можно менять.
+- Как делится контрольная группа? По хешу номера пациента: пациент всегда в одной группе, разбиение воспроизводимо.
+- Сколько стоит внедрение? Сервер Streamlit и база в облаке, дальше нужен адаптер к МИС.
+""")
+    picture(s, CHARTS / "economics.png", X0 - 0.05, TOP + 0.05, fit=(7.6, 1.85), align="left", valign="top")
+    textbox(s, X0, TOP + 2.0, 7.4, 0.5,
+            f"Расчёт: {num(e['test'])} × 5 % прироста возврата × медианный чек {num(int(e['check']))} руб.",
+            size=LABEL, color=MUTED)
+    figure(s, 9.0, TOP, 3.7, f"+{e['extra']:.0f}", "пациентов вернутся", value_size=TITLE + 6)
+    figure(s, 9.0, TOP + 1.25, 3.7, thousand(e["revenue"]).replace(" руб.", ""), "руб. за одну рассылку",
+           value_size=TITLE + 6)
+    steps = [("Пилот", "рассылка с контрольной группой, через 30 дней сравнить возвраты"),
+             ("Подключение к МИС", "медицинская информационная система клиники вместо ручной выгрузки XLS"),
+             ("Мессенджеры", "отправка из сервиса и запись онлайн прямо из сообщения")]
+    y = TOP + 2.75
+    textbox(s, X0, y - 0.05, 4, 0.3, "Дорожная карта", size=LABEL, color=MUTED)
+    for i, (head, body) in enumerate(steps):
+        x = X0 + i * (XW / 3)
+        connector(s, x, y + 0.4, x + XW / 3 - 0.3, y + 0.4, color=ACCENT if i == 0 else LINE)
+        textbox(s, x, y + 0.55, XW / 3 - 0.3, 0.4, f"{i + 1}. {head}", bold=True)
+        textbox(s, x, y + 0.95, XW / 3 - 0.3, 0.8, body, size=LABEL, color=MUTED)
+
+
+def s09_demo(prs):
     s = base(prs, "Демо: от списка звонков до карточки пациента", title_w=11.6, notes=f"""
 (Видео, около 60 секунд.)
 Открываем «Сегодня»: список звонков с причиной и суммой. Открываем карточку пациента: история, сигнал, готовый текст в нужном тоне. Ставим результат звонка, он сохраняется в базе.
-Дальше «Клиника» с 3D-облаком и «Импорт» с отчётом.
+Дальше «Клиника» с 3D-картой и «Рассылка» с контрольной группой.
 QR слева ведёт на живое демо, можно открыть с телефона прямо сейчас. Если видео не запустится, показываем сайт: {DEMO_URL}
 
 Вопросы жюри:
@@ -391,56 +508,49 @@ QR слева ведёт на живое демо, можно открыть с 
             color=MUTED)
 
 
-def s09_quality(prs):
-    s = base(prs, "KPI, сегменты и рекомендации совпадают с независимым пересчётом из XLS", title_w=10.2, notes="""
-Цифрам в продукте можно доверять, и вот почему.
-Тесты: 57+ тестов на unittest, интеграционные идут на настоящем PostgreSQL во временных схемах, на синтетических данных.
-Сверка: скрипт scripts/verify_analytics_archive.py читает XLS заново, своим кодом считает в SQLite и сравнивает с нашими функциями шесть блоков: KPI, помесячную выручку, сезонность, топ услуг, RFM и рекомендации. Цифры сверили и с ручным расчётом Ивана.
-Приватность: врачи на экране «Врач 07», имена пациентов синтетические, исходные файлы вне Git.
-
-Вопросы жюри:
-- Почему SQLite в сверке? Независимый путь: другой загрузчик, другая СУБД. Ошибка импорта не повторится в проверке.
-- Как маскируете имена? Детерминированно от ID с учётом пола и только при показе. В базе ничего не меняется.
-""")
-    figs = [("57+", "автотестов"), ("6", "блоков сверки с пересчётом"), ("0", "настоящих имён на экране")]
-    for i, (v, lab) in enumerate(figs):
-        figure(s, X0 + i * 3.1, TOP + 0.2, 3.1, v, lab)
-    mascot_right(s, "clipboard", top=2.6, width=2.3)
-
-
 def s10_custdev(prs):
-    s = base(prs, "Живое демо проверили на пользователях", notes="""
-(Заполнить после формы.) Сколько ответов и кто они по роли.
-Главное: какая доля прошла задания без трудностей, средний SUS, оценка профессиональности.
-Одна цитата и что мы поменяли после неё.
-Задания: найти сумму на главном экране, первый звонок и причину, отметить «Перезвонить», найти 3D-облако и открыть пациента, собрать аудиторию «Давно не были».
+    c = CUSTDEV
+    s = base(prs, None, notes=f"""
+Проверили живое демо на {c['responses']} людях через Google Forms: 5 заданий, опросник SUS и оценка профессиональности.
+В среднем {c['tasks_avg_clean_pct']:.0f} % заданий выполнены без затруднений, ни одно не провалено. Сумму на главном и 3D-карту нашли все. SUS {c['sus']['mean']:.1f} из 100: выше среднего по индустрии (68). Профессиональность {c['professional_1_10']['mean']:.1f} из 10.
+Главная претензия: непонятно, сохраняется ли статус звонка («Перезвонить», «Записался»), 3 из 8. И «слишком много блоков на телефоне». Это пошло в правки.
 
 Вопросы жюри:
-- Кто отвечал? Разбивка по ролям из формы.
-- Что поменяли по итогам? Конкретные правки из ответов.
+- Кто отвечал? 7 из 8 студенты, 5 из 8 с телефона. Выборка маленькая, это быстрый юзабилити-тест, а не исследование рынка.
+- Что поменяли? Явное «Сохранено» у результата звонка и упрощённая мобильная раскладка.
 """)
-    figs = [("—", "ответов"), ("—", "заданий без трудностей"), ("—", "SUS из 100"), ("—", "профессиональность из 10")]
+    textbox(s, X0, 1.05, 9.0, 1.1, "CUSTDEV", size=FIGURE + 18, bold=True, spacing=1.0)
+    textbox(s, X0, 2.25, 9.0, 0.5, f"{c['responses']} человек прошли 5 заданий в живом демо", size=24, color=MUTED)
+    figs = [(str(c["responses"]), "ответов в форме"),
+            (f"{c['tasks_avg_clean_pct']:.0f} %", "заданий без затруднений"),
+            (f"{c['sus']['mean']:.0f}", "SUS из 100, норма 68"),
+            (f"{c['professional_1_10']['mean']:.1f}".replace(".", ","), "профессиональность из 10")]
     for i, (v, lab) in enumerate(figs):
-        figure(s, X0 + i * 2.45, TOP + 0.2, 2.45, v, lab)
-    textbox(s, X0, TOP + 2.15, 9.0, 1.4, "«Цитата пользователя»", color=MUTED, spacing=1.15)
-    mascot_right(s, "wave", top=2.6, width=2.3)
+        figure(s, X0 + i * 2.45, 3.25, 2.45, v, lab)
+    textbox(s, X0, 5.35, 9.4, 0.5, f"«{c['quotes'][1].capitalize()}», «{c['quotes'][0].lower()}»", size=BODY,
+            color=TEXT, spacing=1.15)
+    textbox(s, X0, 5.85, 9.4, 0.8, "Чаще всего мешало: непонятно, сохраняется ли статус звонка (3 из 8)",
+            size=LABEL, color=MUTED)
+    mascot_right(s, "wave", top=3.0, width=2.3)
 
 
-def s11_next(prs):
-    s = base(prs, "Следующий шаг: подключение к МИС клиники вместо выгрузки XLS", title_w=11.6, notes="""
-Что дальше: подключить МИС клиники напрямую вместо XLS, отправлять сообщения в мессенджеры с тем же тоном, обучить модель приоритета звонков на накопленных результатах и A/B-группе.
-Слева QR на репозиторий и живое демо. Команда: Артём Басянцан, бэкенд и лид; Иван Мирошкин, аналитика; Максим Чибисов, фронтенд и продукт.
-Спасибо, готовы к вопросам.
+def s11_team(prs):
+    s = base(prs, "Команда, код и демо", notes="""
+Роли как в кейсе: руководитель, аналитик, разработчики.
+Артём Басянцан: бэкенд и лид, импорт, база, правила. Иван Мирошкин: аналитика, KPI, RFM, ручная сверка цифр. Максим Чибисов: фронтенд и продукт, интерфейс, 3D, презентация.
+Слева QR на репозиторий и на живое демо.
+Стек: Python 3.13, PostgreSQL 17, SQLAlchemy, pandas, Streamlit, three.js, Streamlit Cloud и Supabase.
 
 Вопросы жюри:
-- Что было сложнее всего? Свободные комментарии и названия услуг: regex-правила проверяли на всём архиве.
-- Сколько займёт подключение к клинике? Импорт уже принимает папку файлов. Для МИС нужен адаптер, схема БД не меняется.
+- Что было сложнее всего? Свободные комментарии и названия услуг: правила проверяли на всём архиве.
 """)
     for i, (img, cap) in enumerate([("qr-repo.png", "Репозиторий"), ("qr-demo.png", "Демо")]):
         x = X0 + i * 2.25
         picture(s, BUILD / img, x, TOP + 0.05, w=1.9, h=1.9)
         textbox(s, x, TOP + 2.3, 1.9, 0.4, cap, bold=True)
-    for i, (name, role, key, _) in enumerate(TEAM):
+    roles = {"artem": "бэкенд, лид: импорт, база, правила", "ivan": "аналитика: KPI, RFM, сверка цифр",
+             "maxim": "фронтенд, продукт: интерфейс, 3D"}
+    for i, (name, _role, key, _) in enumerate(TEAM):
         x, y = 5.55 + i * 2.4, TOP + 0.2
         photo = BUILD / f"team-{key}.png"
         if photo.exists():
@@ -448,15 +558,26 @@ def s11_next(prs):
         else:
             shape(s, MSO_SHAPE.OVAL, x, y, 1.75, 1.75, fill=PANEL, line=LINE)
         textbox(s, x, TOP + 2.3, 2.35, 0.4, name, bold=True)
-        textbox(s, x, TOP + 2.75, 2.35, 0.4, role, size=LABEL, color=MUTED)
+        textbox(s, x, TOP + 2.75, 2.25, 0.8, roles[key], size=LABEL, color=MUTED)
+
+
+def s12_thanks(prs):
+    s = base(prs, None, bg="bg-title.png", notes="""
+Спасибо! Готовы к вопросам. Слайд висит, пока отвечаем.
+Короткие ответы на частые вопросы есть в заметках к каждому слайду.
+""")
+    picture(s, BUILD / "meme.png", X0, 1.25, fit=(5.6, 5.6), align="left", valign="top")
+    textbox(s, 7.0, 2.3, 5.6, 2.0, ["Спасибо", "за внимание!"], size=FIGURE, bold=True, spacing=1.0)
+    textbox(s, 7.0, 4.15, 5.0, 0.5, "Ждём ваши вопросы", size=24, color=MUTED)
+    picture(s, BUILD / "cat.png", 10.3, 4.6, fit=(2.4, 2.5), align="right", valign="bottom")
 
 
 def build():
     prepare_assets()
     prs = Presentation()
     prs.slide_width, prs.slide_height = Emu(int(W * 914400)), Emu(int(H * 914400))
-    for make in [s01_title, s02_problem, s03_data, s04_architecture, s06_rfm, s07_tone, s08_demo,
-                 s09_quality, s10_custdev, s11_next]:
+    for make in [s01_title, s02_problem, s03_data, s04_features, s05_architecture, s06_rfm, s07_tone, s08_economics,
+                 s09_demo, s10_custdev, s11_team, s12_thanks]:
         make(prs)
     prs.save(OUT)
     print("saved", OUT)

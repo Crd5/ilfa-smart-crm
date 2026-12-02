@@ -21,7 +21,8 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 from src.analytics import get_segments  # noqa: E402
 from src.db.connection import get_engine  # noqa: E402
-from src.personalization import get_offers, load_history  # noqa: E402
+from src.economics import in_control_group  # noqa: E402
+from src.personalization import RULE_LABELS, get_offers, load_history  # noqa: E402
 
 OUT = Path(__file__).parent / "assets" / "charts"
 AS_OF = date(2026, 9, 30)
@@ -45,6 +46,77 @@ def save(fig, name):
     fig.savefig(OUT / f"{name}.png", bbox_inches="tight", pad_inches=0.05)
     plt.close(fig)
     print("saved", name)
+
+
+MONTHS = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
+UPLIFT, UPLIFT_RANGE = 0.05, (0.03, 0.08)  # the campaign screen default and its "careful" range
+
+
+def monthly(session):
+    rows = session.execute(text(
+        "select date_trunc('month', visit_date)::date, count(*), sum(total_amount) from visits group by 1 order by 1"
+    )).all()
+    months = [r[0] for r in rows]
+    revenue = [float(r[2]) / 1e6 for r in rows]
+    fig, ax = plt.subplots(figsize=(8.4, 3.4))
+    peak = int(np.argmax(revenue))
+    ax.bar(range(len(rows)), revenue, width=0.66, color=[BLUE if i == peak else "#4A5C9E" for i in range(len(rows))])
+    for i, v in enumerate(revenue):
+        ax.text(i, v + 0.25, f"{v:.1f}".replace(".", ","), ha="center", va="bottom", fontsize=12,
+                color=TEXT if i == peak else MUTED, fontweight="bold" if i == peak else "normal")
+    ax.set_xticks(range(len(rows)), [MONTHS[m.month - 1] for m in months], fontsize=12)
+    ax.set_yticks([])
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(LINE)
+    ax.tick_params(length=0, colors=MUTED)
+    ax.set_ylim(0, max(revenue) * 1.18)
+    save(fig, "monthly")
+    return {"peak_month": MONTHS[months[peak].month - 1], "peak_revenue": revenue[peak],
+            "low_month": MONTHS[months[int(np.argmin(revenue))].month - 1], "low_revenue": min(revenue),
+            "first": f"{months[0]:%m.%Y}", "last": f"{months[-1]:%m.%Y}"}
+
+
+def reasons(offers):
+    counts = offers["rule"].value_counts().sort_values()
+    fig, ax = plt.subplots(figsize=(4.8, 3.6))
+    ax.barh([RULE_LABELS[r] for r in counts.index], counts.values, height=0.62, color="#4A5C9E")
+    for i, v in enumerate(counts.values):
+        ax.text(v + counts.max() * 0.02, i, str(v), va="center", fontsize=12, color=MUTED)
+    ax.set_xticks([])
+    for side in ("top", "right", "bottom"):
+        ax.spines[side].set_visible(False)
+    ax.spines["left"].set_color(LINE)
+    ax.tick_params(length=0, labelsize=12, colors=TEXT)
+    ax.set_xlim(0, counts.max() * 1.15)
+    save(fig, "reasons")
+    return {RULE_LABELS[r]: int(v) for r, v in counts.items()}
+
+
+def economics(offers, segments):
+    """The campaign screen's forecast on the whole audience: 80% get a message, 20% stay as control."""
+    audience = offers.merge(segments[["patient_id", "monetary", "frequency"]], on="patient_id")
+    control = audience["patient_id"].map(in_control_group)
+    test = int((~control).sum())
+    check = float((audience["monetary"].astype(float) / audience["frequency"]).median())
+    extra = test * UPLIFT
+    fig, ax = plt.subplots(figsize=(5.6, 1.7))
+    ax.barh([1], [test], height=0.5, color="#4A5C9E")
+    ax.barh([1], [extra], left=[test - extra], height=0.5, color=AMBER)
+    ax.barh([0], [int(control.sum())], height=0.5, color="#2A3563")
+    ax.set_yticks([0, 1], ["Контроль 20 %", "Получат сообщение"])
+    ax.text(test + 15, 1, f"{test}, из них +{extra:.0f} вернутся", va="center", fontsize=12, color=TEXT)
+    ax.text(int(control.sum()) + 15, 0, f"{int(control.sum())}, без сообщения", va="center", fontsize=12, color=MUTED)
+    ax.set_xticks([])
+    for side in ("top", "right", "bottom"):
+        ax.spines[side].set_visible(False)
+    ax.spines["left"].set_color(LINE)
+    ax.tick_params(length=0, labelsize=12, colors=TEXT)
+    ax.set_xlim(0, test * 1.75)
+    save(fig, "economics")
+    return {"audience": int(len(audience)), "test": test, "control": int(control.sum()), "check": check,
+            "uplift": UPLIFT, "extra": extra, "revenue": extra * check,
+            "revenue_low": test * UPLIFT_RANGE[0] * check, "revenue_high": test * UPLIFT_RANGE[1] * check}
 
 
 def rfm_3d(segments):
@@ -90,6 +162,7 @@ def main():
             "union all select 'lines', count(*) from visit_services "
             "union all select 'no_lines', count(*) from visits v where not exists "
             "(select 1 from visit_services x where x.visit_id = v.id)")).all())
+        facts_month = monthly(session)
     facts = {"visits": int(visits[0]), "revenue": float(visits[1]), **{k: int(v) for k, v in counts.items()}}
     lines = history[history["service"] != ""]
     by_cat = lines.groupby("category")["amount"].sum().astype(float)
@@ -99,6 +172,9 @@ def main():
                         for k, g in with_signal.groupby("signal")}
     facts["tones"] = {k: int(v) for k, v in offers["tone"].value_counts().items()}
     facts["offers"] = int(len(offers))
+    facts["monthly"] = facts_month
+    facts["reasons"] = reasons(offers)
+    facts["economics"] = economics(offers, segments)
     rfm_3d(segments)
     facts["segments"] = {SEGMENTS[k][0]: int(v) for k, v in segments["segment"].value_counts().items()}
     (OUT.parent.parent / "facts.json").write_text(json.dumps(facts, ensure_ascii=False, indent=2))
