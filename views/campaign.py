@@ -36,8 +36,8 @@ average_check = float((audience["monetary"].astype(float) / audience["frequency"
 
 ui.facts([
     (ui.number(len(audience)), "подходят под условия", "people"),
-    (ui.number(len(test)), "получат сообщение", None, "80% аудитории. Состав группы постоянный: решает хеш номера пациента."),
-    (ui.number(len(audience) - len(test)), "в контрольной группе", None,
+    (ui.number(len(test)), "получат сообщение", "phone", "80% аудитории. Состав группы постоянный: решает хеш номера пациента."),
+    (ui.number(len(audience) - len(test)), "в контрольной группе", "control",
      "20% не получат сообщение. Через 30 дней сравним доли вернувшихся: разница и есть эффект."),
     (ui.money(average_check), "медианный чек", "receipt", "Медиана среднего чека визита у пациентов аудитории."),
 ])
@@ -49,8 +49,13 @@ ui.anchor("campaign-economy")
 with st.container(key="card_campaign_roi"):
     st.subheader("Экономика")
     st.html('<p class="note">Меняйте допущения: прогноз и график пересчитываются сразу.</p>')
+    # A click on the profit chart moves the forecast: apply the clicked point once, before the slider is drawn.
+    clicked = (st.session_state.get("roi_curve") or {}).get("selection", {}).get("set") or []
+    if clicked and clicked[0].get("uplift") != st.session_state.get("roi_applied"):
+        st.session_state["roi_applied"] = clicked[0]["uplift"]
+        st.session_state["uplift_pct"] = min(20.0, max(1.0, float(clicked[0]["uplift"])))
     a1, a2, a3, a4 = st.columns(4, gap="medium")
-    uplift = a1.slider("Прирост возврата, %", 1.0, 20.0, 5.0, 0.5, format="%.1f",
+    uplift = a1.slider("Прирост возврата, %", 1.0, 20.0, 5.0, 0.5, format="%.1f", key="uplift_pct",
                        help="На сколько больше пациентов вернётся, чем без сообщения. Осторожная оценка для одной рассылки: от 3 до 8%.") / 100
     check = a2.number_input("Чек вернувшегося, ₽", 1000, 200000, min(200000, max(1000, int(round(average_check, -2)))), 500,
                             help="По умолчанию медианный чек аудитории.")
@@ -76,19 +81,25 @@ with st.container(key="card_campaign_roi"):
         {"uplift": u / 2, "profit": campaign_roi(len(test), u / 200, check, margin, cost)["profit"] / 1000}
         for u in range(0, 41)
     ])
-    line = alt.Chart(curve).mark_line(color="#3346D3", strokeWidth=2.5).encode(
+    pick = alt.selection_point(name="set", on="click", nearest=True, fields=["uplift"], empty=False)
+    near = alt.selection_point(name="near", on="pointermove", nearest=True, fields=["uplift"], empty=False, clear="pointerout")
+    base = alt.Chart(curve).encode(
         x=alt.X("uplift:Q", title="прирост возврата, %"),
         y=alt.Y("profit:Q", title="прибыль, тыс. ₽", axis=alt.Axis(tickCount=4)),
-        tooltip=[alt.Tooltip("uplift:Q", title="Прирост, %"), alt.Tooltip("profit:Q", title="Прибыль, тыс. ₽", format=",.0f")],
     )
+    line = (base.mark_line(color="#3346D3", strokeWidth=2.5)
+            + base.mark_point(size=90, filled=True, color="#3346D3", cursor="pointer").encode(
+                opacity=alt.condition(near, alt.value(1), alt.value(0)),
+                tooltip=[alt.Tooltip("uplift:Q", title="Прирост, %"), alt.Tooltip("profit:Q", title="Прибыль, тыс. ₽", format=",.0f")],
+            ).add_params(pick, near))
     zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#9AA3B5", strokeDash=[4, 4]).encode(y="y:Q")
     now = alt.Chart(pd.DataFrame({"x": [uplift * 100]})).mark_rule(color="#EF6461", strokeWidth=2).encode(x="x:Q")
     with chart:
-        st.altair_chart((line + zero + now).properties(height=240), width="stretch")
+        st.altair_chart((line + zero + now).properties(height=240), width="stretch", on_select="rerun", key="roi_curve")
         breakeven = next((row.uplift for row in curve.itertuples() if row.profit > 0), None)
         if breakeven is not None:
             threshold = f"{breakeven:.1f}".replace(".", ",")
-            st.html(f'<p class="note">Красная линия: ваш прогноз. Кампания окупается при приросте от {threshold}%.</p>')
+            st.html(f'<p class="note">Красная линия: ваш прогноз. Нажмите на график, чтобы передвинуть её. Окупается от {threshold}%.</p>')
 
 ui.anchor("campaign-messages")
 with st.container(key="card_campaign_messages"):

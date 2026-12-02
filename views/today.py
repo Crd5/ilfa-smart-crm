@@ -49,7 +49,7 @@ ui.companion([
 card = st.container(key="card_calls")
 with card:
     st.subheader("Кому позвонить сегодня")
-    head, outcome_head, _ = st.columns([7, 1.7, 1.1], vertical_alignment="bottom")
+    head, outcome_head, _ = st.columns([5.6, 2.3, 1.6], vertical_alignment="bottom")
     head.html('<div class="call head"><div></div><div>Пациент</div><div>Повод</div><div class="sum">Ожидаемая сумма</div></div>')
     outcome_head.html('<div class="call head" style="display:block">Результат звонка</div>')
 
@@ -60,7 +60,7 @@ with card:
         ui.mascot_status("wave", "Звонков на эту дату нет.", "Проверьте дату анализа.")
 
     for rank, row in enumerate(calls.itertuples(index=False), start=1):
-        text, outcome, action = st.columns([7, 1.7, 1.1], vertical_alignment="center")
+        text, outcome, action = st.columns([5.6, 2.3, 1.6], vertical_alignment="center")
         expected = ui.money(row.expected_payment) if row.expected_payment else "—"
         text.html(f"""<div class="call">
             <div class="n">{rank}</div>

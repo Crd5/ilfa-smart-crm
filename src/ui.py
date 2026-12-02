@@ -57,6 +57,9 @@ CSS = """
 h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; color: #141A2E; }
 h1 { font-weight: 680 !important; }
 p, li { text-wrap: pretty; }
+/* No fullscreen buttons: they make charts and tables flicker. */
+[data-testid="stElementToolbar"], [data-testid="StyledFullScreenButton"] { display: none !important; }
+[data-testid="stPopover"] button p { white-space: nowrap; overflow: visible; text-overflow: clip; }
 [data-testid="stHeader"] { background: #EDF1F7; box-shadow: 0 1px 0 #D9DFEB, 0 8px 18px -14px rgba(30,50,130,.35); }
 
 .page-head h1 { font-size: 2.3rem; line-height: 1.05; margin: 0; padding: 0; }
@@ -89,10 +92,11 @@ p, li { text-wrap: pretty; }
 .facts span { color: #5B6478; font-size: .86rem; margin-top: .2rem; }
 /* Hover or focus a number to see how it is calculated. */
 .facts > [data-hint] { cursor: help; }
-.facts > [data-hint]::after { content: attr(data-hint); position: absolute; left: 1rem; right: 1rem; top: calc(100% + 8px);
-  z-index: 20; background: #141A2E; color: #FFFFFF; font-size: .8rem; line-height: 1.45; padding: .6rem .75rem;
-  border-radius: 12px; box-shadow: 0 12px 26px -12px rgba(20,26,46,.6); opacity: 0; translate: 0 -4px;
+.facts > [data-hint]::after { content: attr(data-hint); position: absolute; left: .8rem; right: .8rem; top: calc(100% + 6px);
+  z-index: 40; background: #FFFFFF; color: #39425A; font-size: .82rem; line-height: 1.45; padding: .65rem .8rem;
+  border-radius: 14px; border: 1px solid #DCE2EE; box-shadow: 0 16px 32px -14px rgba(30,50,130,.45); opacity: 0; translate: 0 -4px;
   pointer-events: none; transition: opacity .16s ease-out, translate .16s ease-out; }
+.facts > [data-hint]:is(:hover, :focus-visible) { z-index: 30; }
 .facts > [data-hint]:is(:hover, :focus-visible)::after { opacity: 1; translate: 0 0; }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   :is(.facts > div, [class*="st-key-card_"]) { transition: translate .18s ease-out, box-shadow .18s ease-out; }
@@ -104,12 +108,24 @@ p, li { text-wrap: pretty; }
   padding: .8rem 0; border-bottom: 1px solid #EDF0F6; }
 .call.head { padding: .1rem 0 .5rem; color: #5B6478; font-size: .8rem; }
 .call.head .sum { font-weight: inherit; }
+.st-key-card_calls [data-testid="stSelectbox"] { min-width: 8.5rem; }
 [data-testid="stSliderThumbValue"], [data-testid="stSliderThumbValue"] p, [data-testid="stSliderTickBar"] p { white-space: nowrap; }
 .call .n { color: #9AA3B5; font-size: .9rem; }
 .call .who b { font-weight: 620; white-space: nowrap; }
 .call .who span, .call .why span { display: block; color: #5B6478; font-size: .84rem; margin-top: .15rem; }
 .call .sum { text-align: right; font-weight: 650; }
 
+.bars { display: grid; gap: .55rem; margin-top: .3rem; }
+.bar-row { display: grid; grid-template-columns: minmax(6rem, 9.5rem) minmax(0, 1fr) auto; align-items: center; gap: .8rem;
+  padding: .3rem .5rem; margin: 0 -.5rem; border-radius: 10px; font-size: .88rem; transition: background .15s ease-out; }
+.bar-row span { color: #5B6478; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-row i { display: block; height: 14px; width: var(--w); min-width: 3px; border-radius: 4px; background: #3346D3;
+  transition: background .15s ease-out; }
+.bar-row b { font-weight: 600; font-feature-settings: "tnum" 1; white-space: nowrap; }
+.bar-row:hover { background: #F1F4FC; }
+.bar-row:hover i { background: #22A88E; }
+.plain tbody tr { transition: background .15s ease-out; }
+.plain tbody tr:hover { background: #F6F8FD; }
 .plain { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .plain th { text-align: left; font-weight: 500; color: #5B6478; font-size: .8rem; padding: 0 0 .5rem; border-bottom: 1px solid #EDF0F6; }
 .plain td { padding: .55rem 0; border-bottom: 1px solid #EDF0F6; vertical-align: top; }
@@ -121,6 +137,9 @@ p, li { text-wrap: pretty; }
 .visits td:nth-child(2), .visits th:nth-child(2) { text-align: left; white-space: normal; }
 .visits td:nth-child(2) { min-width: 9rem; }
 .message { background: #F4F6FD; border-radius: 18px; padding: 1.1rem 1.25rem; font-size: 1.02rem; line-height: 1.6; }
+.say-card { display: grid; grid-template-columns: auto 1fr; gap: .9rem; align-items: start; }
+.say-card img { filter: drop-shadow(0 10px 12px rgba(20,30,80,.2)); margin-top: .2rem; }
+.say-card .message { border-radius: 4px 18px 18px 18px; }
 .formula { font-size: .88rem; color: #5B6478; line-height: 1.6; margin: 1.2rem 0 0; padding-top: 1rem; border-top: 1px solid #EDF0F6; }
 .roi .lead-number { font-size: 3.6rem; margin-bottom: .6rem; }
 .roi .lead-text { margin: 0; }
@@ -133,10 +152,14 @@ p, li { text-wrap: pretty; }
 .mascot p { margin: .25rem 0 0; color: #5B6478; }
 
 button[kind="primary"] { box-shadow: 0 10px 22px -10px rgba(51, 70, 211, .8); }
+@media (max-width: 1280px) {
+  /* Narrower rows: number, patient and sum on the first line, the reason under the patient. */
+  .call { grid-template-columns: 1.6rem minmax(0, 1fr) auto; row-gap: .45rem; }
+  .call .why { grid-column: 2 / -1; grid-row: 2; }
+  .call.head .why { display: none; }
+}
 @media (max-width: 900px) {
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .call { grid-template-columns: 1fr; gap: .2rem; }
-  .call .sum { text-align: left; }
   .lead-number { font-size: 3.4rem; }
 }
 @media (max-width: 640px) {
@@ -187,7 +210,7 @@ def as_of() -> date:
 
 
 def header(title: str, question: str) -> None:
-    text, date_box = st.columns([5, 1], vertical_alignment="bottom")
+    text, date_box = st.columns([4, 1.25], vertical_alignment="bottom")
     text.html(f'<div class="page-head"><h1>{title}</h1><p>{question}</p></div>')
     with date_box.popover(f"на {as_of():%d.%m.%Y}", width="stretch"):
         # A separate widget key keeps the chosen date when the user switches pages.
@@ -335,16 +358,30 @@ tr { animation: rise .45s cubic-bezier(.16,1,.3,1) backwards; }
 .n { color: #B9C3FF; text-align: right; width: 4rem; }
 .sum { text-align: right; width: 6.5rem; font-weight: 600; }
 .stage { position: relative; height: 360px; perspective: 900px; display: flex; align-items: flex-end; justify-content: center; }
-.stage img { max-height: 330px; max-width: 100%; position: relative; z-index: 1; will-change: transform;
-  filter: drop-shadow(0 24px 30px rgba(8, 14, 60, .45)); }
+.buddy { position: relative; z-index: 2; border: 0; padding: 0; background: none; cursor: pointer;
+  animation: bob 4.6s ease-in-out infinite; transform-style: preserve-3d; }
+.buddy:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 6px; border-radius: 20px; }
+.buddy.jump { animation: jump .62s cubic-bezier(.3,1.5,.5,1), bob 4.6s ease-in-out .62s infinite; }
+.stage img { display: block; max-height: 330px; max-width: 100%; will-change: transform;
+  filter: drop-shadow(-10px 26px 22px rgba(8, 14, 60, .5)) drop-shadow(14px -6px 18px rgba(170, 190, 255, .35)); }
+.glow { position: absolute; z-index: 0; width: 70%; aspect-ratio: 1; top: 6%; left: 15%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(190, 205, 255, .55), rgba(190, 205, 255, 0)); pointer-events: none; }
+.say { position: absolute; z-index: 3; top: 4%; left: -6%; max-width: 15rem; margin: 0; padding: .7rem .9rem;
+  background: #FFFFFF; color: #141A2E; border-radius: 16px 16px 16px 4px; font-size: .88rem; line-height: 1.4;
+  box-shadow: 0 16px 30px -12px rgba(8, 14, 60, .6); opacity: 0; translate: 0 6px; pointer-events: none;
+  transition: opacity .2s ease-out, translate .2s ease-out; }
+.say.on { opacity: 1; translate: 0 0; }
+@keyframes bob { 50% { translate: 0 -8px; } }
+@keyframes jump { 0% { translate: 0 0; scale: 1; } 25% { translate: 0 4px; scale: 1.05 .93; }
+  55% { translate: 0 -34px; scale: .96 1.05; } 80% { translate: 0 2px; scale: 1.03 .97; } 100% { translate: 0 0; scale: 1; } }
 .orb { position: absolute; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle at 30% 23%, #A6B9FF, #6379EA 42%, #3C51CA 77%);
   box-shadow: inset -7px -10px 15px #2437AE66, 0 18px 24px -12px #101D7955; }
 .orb:nth-of-type(1) { width: 27%; aspect-ratio: 1; top: 8%; left: 5%; }
 .orb:nth-of-type(2) { width: 18%; aspect-ratio: 1; top: 5%; right: 1%; }
 .orb:nth-of-type(3) { width: 12%; aspect-ratio: 1; bottom: 14%; right: 0; }
-.floor { position: absolute; bottom: 4px; width: 60%; height: 34px; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(8, 14, 60, .5), rgba(8, 14, 60, 0)); }
+.floor { position: absolute; bottom: 6px; width: 46%; height: 26px; border-radius: 50%; z-index: 1;
+  background: radial-gradient(closest-side, rgba(6, 10, 50, .75), rgba(6, 10, 50, 0)); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (max-width: 740px) {
   .hero { grid-template-columns: minmax(0, 1fr); padding: 1.35rem; gap: .35rem; }
@@ -358,7 +395,7 @@ tr { animation: rise .45s cubic-bezier(.16,1,.3,1) backwards; }
   .n { width: 1.8rem; }
   .sum { width: 5.3rem; white-space: nowrap; }
 }
-@media (prefers-reduced-motion: reduce) { tr { animation: none; } }
+@media (prefers-reduced-motion: reduce) { tr, .buddy { animation: none !important; } }
 """
 
 COMPANION_CSS = """
@@ -387,6 +424,12 @@ COMPANION_CSS = """
 .chips button.on { background: #3346D3; border-color: #3346D3; color: #fff; }
 .chips button:focus-visible { outline: 2px solid #3346D3; outline-offset: 2px; }
 .trigger img { transition: scale .18s ease-out; }
+.trigger { position: relative; }
+@media (min-width: 1360px) and (hover: hover) {
+  /* A soft blue disc behind the white tooth, so he does not melt into the light page. */
+  .trigger::before { content: ""; position: absolute; inset: 14% 6% 0; z-index: -1; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #DDE4FF, #A9B8FF 70%); box-shadow: 0 10px 22px -8px rgba(51,70,211,.55); }
+}
 .trigger:hover img { scale: 1.06; }
 @media (min-width: 1360px) and (hover: hover) {
   .companion { top: 0; bottom: auto; will-change: transform; }
@@ -394,8 +437,9 @@ COMPANION_CSS = """
 }
 @media (max-width: 1359px), (hover: none) {
   .companion { top: 5px; right: 12px; bottom: auto; z-index: 1000000; }
-  .trigger { background: #fff; box-shadow: 0 4px 14px #26347B24; padding: 2px; }
-  .trigger img { width: 42px; }
+  .trigger { background: radial-gradient(circle at 35% 30%, #E6EBFF, #B8C4FF); border: 2px solid #FFFFFF;
+    box-shadow: 0 6px 16px -4px rgba(51,70,211,.45); padding: 3px; border-radius: 50%; }
+  .trigger img { width: 40px; }
   .bubble { top: calc(100% + 8px); bottom: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .bubble { transition: none; } }

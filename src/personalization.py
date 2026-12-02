@@ -42,7 +42,9 @@ ORTHO_PAUSE_DAYS = 75  # corrections are planned about once a month
 
 OPEN_COMMENT = re.compile(r"жд[её]м\s*(работ|заказ)|примерк|доплат|предоплат|аванс", re.IGNORECASE)
 EXTRA_PAYMENT = re.compile(r"доплат\w*[^\d]{0,25}(\d{1,3}(?:\s?\d{3})+|\d{2,3}(?=\s*(?:к\b|тр)))\s*(к\b|тр)?", re.IGNORECASE)
-DOCTOR_IN_NAME = re.compile(r"\s*\(\s*[А-ЯЁ][а-яё]+ [А-ЯЁ]\.\s?[А-ЯЁ]\.[^)]*\)")
+# Doctor names inside service titles: "(Фамилия И.О. кмн)", "(Фамилия И.О)" or a trailing "Фамилия И.О.".
+DOCTOR_IN_NAME = re.compile(r"\s*\(\s*[А-ЯЁ][а-яё]+ [А-ЯЁ]\.\s?[А-ЯЁ]\.?[^)]*\)\.?"
+                            r"|\s*[А-ЯЁ][а-яё]+ [А-ЯЁ]\.\s?[А-ЯЁ]\.?(?=\s*$|[,;])")
 
 TONES = {
     "parent": "Родителю",

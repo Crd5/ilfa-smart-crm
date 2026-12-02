@@ -67,29 +67,31 @@ if visits.empty:
     st.stop()
 recency = (day - visits["visit_date"].max()).days
 ui.facts([
-    (ui.money(visits["visit_total"].sum()), "потратил за всё время", None),
-    (ui.number(len(visits)), ui.plural(len(visits), "визит", "визита", "визитов"), None),
+    (ui.money(visits["visit_total"].sum()), "потратил за всё время", "coins"),
+    (ui.number(len(visits)), ui.plural(len(visits), "визит", "визита", "визитов"), "visits"),
     (f"{visits['visit_date'].min():%d.%m.%Y}", "первый визит в архиве", None),
     (f"{visits['visit_date'].max():%d.%m.%Y}", f"последний визит, {recency} дн. назад", None),
 ])
 
 ui.anchor("patient-offer")
-left, right = st.columns([1, 1.25], gap="large")
-with left, st.container(key="card_patient_offer"):
+with st.container(key="card_patient_offer"):
     st.subheader("Что предложить")
     if pd.isna(offer["rule"]):
         st.html('<p class="note">Повода для контакта пока нет.</p>')
     else:
+        about, message = st.columns([1, 1.25], gap="large")
         review = ('<p class="note"><b>Перед звонком:</b> подтвердите незавершённый этап по карте.</p>') if offer["requires_review"] else ""
-        expected = (f'<p class="note">Ожидаемая сумма: <b>{ui.money(offer["expected_payment"])}</b></p>'
-                    if offer["expected_payment"] else "")
-        st.html(f"""
-            <p style="font-size:1.15rem;font-weight:600;margin:0 0 .3rem">{offer["offer"]}</p>
-            <p class="note" style="margin:0 0 1rem"><b>Почему:</b> {offer["reason"]}</p>
-            <div class="message">{offer["message"]}</div>
-            <p class="note" style="margin-top:.6rem">Тон: {ui.TONE_LABELS[offer["tone"]].lower()}.</p>{expected}{review}""")
+        expected = (f'<div class="roi-pair" style="margin:1rem 0"><div><b>{ui.money(offer["expected_payment"])}</b><span>ожидаемая сумма</span></div>'
+                    f'<div><b>{ui.TONE_LABELS[offer["tone"]]}</b><span>тон сообщения</span></div></div>'
+                    if offer["expected_payment"] else
+                    f'<div class="roi-pair" style="margin:1rem 0"><div><b>{ui.TONE_LABELS[offer["tone"]]}</b><span>тон сообщения</span></div></div>')
+        about.html(f"""
+            <p style="font-size:1.2rem;font-weight:650;margin:0 0 .5rem;line-height:1.35">{offer["offer"]}</p>
+            <p class="note" style="margin:0"><b>Почему:</b> {offer["reason"]}</p>{expected}{review}""")
+        message.html(f"""<div class="say-card"><img src="/app/static/mascot-phone.png" alt="" width="64">
+            <div class="message">{offer["message"]}</div></div>""")
 
-with right, st.container(key="card_patient_timeline"):
+with st.container(key="card_patient_timeline"):
     st.subheader("История лечения")
     timeline = lines.groupby(["visit_id", "visit_date", "category"], as_index=False).agg(
         amount=("amount", lambda v: float(pd.to_numeric(v).fillna(0).sum())),

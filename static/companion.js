@@ -42,7 +42,7 @@ export default function ({ parentElement, data }) {
   function hop() {
     if (still.matches) return;
     figure.animate(
-      [{ translate: "0 0" }, { translate: "0 -14px", scale: "1.04 .97" }, { translate: "0 0" }],
+      [{ translate: "0 0" }, { translate: rail.matches ? "0 -10px" : "0 -3px" }, { translate: "0 0" }],
       { duration: 420, easing: "cubic-bezier(.3,1.6,.5,1)", composite: "add" },
     );
   }

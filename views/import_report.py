@@ -25,7 +25,7 @@ runs = ui.import_runs()
 if runs:
     last = runs[0]
     ui.facts([
-        (ui.number(last.files_total), "файлов в последней загрузке", None),
+        (ui.number(last.files_total), "файлов в последней загрузке", "visits"),
         (ui.number(last.imported), "новых визитов", None),
         (ui.number(last.duplicates), "повторов", None),
         (ui.number(last.errors), "файлов с ошибками", None),

@@ -28,7 +28,7 @@ ui.anchor("clinic-kpi")
 ui.facts([
     (ui.money(kpis["revenue"], short=True), f"выручка с {first:%d.%m.%Y} по {end:%d.%m.%Y}", "coins",
      "Сумма визитов за период из XLS, с учётом скидок."),
-    (ui.number(kpis["visit_count"]), f"визитов, с услугами {ui.number(kpis['visits_with_services'])}", None,
+    (ui.number(kpis["visit_count"]), f"визитов, с услугами {ui.number(kpis['visits_with_services'])}", "visits",
      "Одна XLS-карточка = один визит. В части визитов услуг нет (консультации, отмены)."),
     (ui.money(kpis["average_check"]), "средний чек визита с услугами", "receipt",
      "Выручка, делённая на число визитов с услугами."),
@@ -47,12 +47,15 @@ with st.container(key="card_clinic_monthly"):
     field, title, fmt = ("revenue", "млн ₽", ",.1f") if measure != "Визиты" else ("visit_count", "визитов", ",.0f")
     peak = monthly.loc[monthly[field].idxmax()]
     monthly["peak"] = monthly["label"] == peak["label"]
-    bars = alt.Chart(monthly).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, width={"band": 0.72}).encode(
+    # Hovered month lights up, so it is clear the bars are live data with tooltips.
+    hover = alt.selection_point(name="hover", on="pointerover", clear="pointerout", fields=["label"], empty=False)
+    bars = alt.Chart(monthly).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, width={"band": 0.72}, cursor="pointer").encode(
         x=alt.X("label:O", title=None, sort=None, axis=alt.Axis(labelAngle=-35, labelOverlap=False)),
         y=alt.Y(f"{field}:Q", title=title, axis=alt.Axis(format=fmt, tickCount=4)),
-        color=alt.Color("peak:N", legend=None, scale=alt.Scale(domain=[True, False], range=["#3346D3", "#C9D1F5"])),
+        color=alt.condition(hover, alt.value("#22A88E"), alt.Color(
+            "peak:N", legend=None, scale=alt.Scale(domain=[True, False], range=["#3346D3", "#C9D1F5"]))),
         tooltip=[alt.Tooltip("label:O", title="Месяц"), alt.Tooltip(f"{field}:Q", title=title, format=fmt)],
-    )
+    ).add_params(hover)
     st.altair_chart(bars.properties(height=260), width="stretch")
     peak_text = f"{peak[field]:.1f} млн ₽".replace(".", ",") if field == "revenue" else f"{int(peak[field])} визитов"
     st.html(f'<p class="note">Пик: {peak["label"]}, {peak_text}.</p>')
@@ -84,14 +87,13 @@ ui.anchor("clinic-services")
 left, right = st.columns([1, 1.1], gap="large")
 with left, st.container(key="card_clinic_categories"):
     st.subheader("Выручка по направлениям")
-    base = alt.Chart(by_category).encode(
-        y=alt.Y("category:N", sort=by_category["category"].tolist(), title=None,
-                axis=alt.Axis(labelLimit=118, ticks=False, domain=False)),
-        x=alt.X("amount:Q", title=None, axis=None, scale=alt.Scale(domain=[0, by_category["amount"].max() * 2.3])),
-    )
-    chart = base.mark_bar(color="#3346D3", cornerRadiusEnd=3, height=16) + base.mark_text(
-        align="left", dx=6, color="#33383E", fontSize=12).encode(text="label:N")
-    st.altair_chart(chart.properties(height=40 * len(by_category)), width="stretch")
+    # Plain HTML bars: the value never gets clipped and each row highlights on hover.
+    peak_amount = by_category["amount"].max() if len(by_category) else 1
+    st.html('<div class="bars">' + "".join(
+        f'<div class="bar-row"><span>{row.category}</span>'
+        f'<i style="--w:{row.amount / peak_amount * 100:.1f}%"></i>'
+        f'<b>{ui.money(row.amount, short=True)} · {row.share:.0%}</b></div>'
+        for row in by_category.itertuples()) + "</div>")
     top = by_category.iloc[0]
     st.html(f'<p class="note">{top.category} даёт {top.share:.0%} выручки.</p>')
 with right, st.container(key="card_clinic_services"):
@@ -114,7 +116,8 @@ with st.container(key="card_clinic_rfm"):
     choice = st.segmented_control("Сегмент", options, default="Все", label_visibility="collapsed")
     highlight = None if choice in (None, "Все") else list(ui.SEGMENTS)[options.index(choice) - 1]
 
-    st.html('<p class="note">Поверните облако и нажмите на точку, чтобы открыть карточку.</p>')
+    st.html('<p class="note">Каждая точка: пациент. Вправо: дольше не был, вверх: больше потратил, вглубь: чаще ходит. '
+            'Поверните облако мышью и нажмите на точку, чтобы открыть карточку.</p>')
 
 
     jitter = (segments["patient_id"] * 2654435761 % 1000 / 1000 - 0.5) * 0.06  # spreads equal visit counts
@@ -134,14 +137,16 @@ with st.container(key="card_clinic_rfm"):
     flat = st.toggle("Плоский вид", help="Обычный график на случай, если 3D не работает на проекторе.")
     if flat:
         pick = alt.selection_point(name="pick", fields=["patient_id"], on="click")
-        scatter = alt.Chart(segments.assign(label=segments["segment"].map(ui.SEGMENTS),
-                                            monetary=segments["monetary"].astype(float).clip(lower=1))).mark_circle(
-            opacity=0.75).encode(
-            x=alt.X("recency_days:Q", title="дней с последнего визита"),
-            y=alt.Y("monetary:Q", title="потратил, ₽", scale=alt.Scale(type="log")),
-            size=alt.Size("frequency:Q", title="визитов", scale=alt.Scale(range=[12, 260])),
-            color=alt.Color("label:N", title=None, scale=alt.Scale(domain=list(ui.SEGMENTS.values()),
-                                                                    range=list(ui.SEGMENT_COLORS.values()))),
+        flat_data = segments.assign(label=segments["segment"].map(ui.SEGMENTS),
+                                    monetary=segments["monetary"].astype(float).clip(lower=1000))
+        if highlight:
+            flat_data = flat_data[flat_data["segment"] == highlight]
+        scatter = alt.Chart(flat_data).mark_circle(size=46, opacity=0.7, stroke="#FFFFFF", strokeWidth=0.6).encode(
+            x=alt.X("recency_days:Q", title="дней с последнего визита →"),
+            y=alt.Y("monetary:Q", title="потратил, ₽ ↑", scale=alt.Scale(type="log", domain=[1000, flat_data["monetary"].max()]),
+                    axis=alt.Axis(values=[1000, 10000, 100000, 1000000], labelExpr="datum.value >= 1e6 ? datum.value / 1e6 + ' млн' : datum.value / 1e3 + ' тыс.'")),
+            color=alt.Color("label:N", title=None, legend=alt.Legend(orient="bottom", direction="horizontal"),
+                            scale=alt.Scale(domain=list(ui.SEGMENTS.values()), range=list(ui.SEGMENT_COLORS.values()))),
             tooltip=[alt.Tooltip("full_name:N", title="Пациент"), alt.Tooltip("label:N", title="Сегмент"),
                      alt.Tooltip("monetary:Q", title="Потратил", format=",.0f"),
                      alt.Tooltip("frequency:Q", title="Визитов"), alt.Tooltip("recency_days:Q", title="Дней назад")],

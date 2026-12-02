@@ -24,6 +24,9 @@ class PersonalizationTest(TestCase):
 
     def test_doctor_names_are_hidden(self):
         self.assertEqual(display_service("Аппарат Хааса (Османова Ф.И. кмн)"), "Аппарат Хааса")
+        self.assertEqual(display_service("Аппарат на двух винтах (Иванова А.Б)"), "Аппарат на двух винтах")
+        self.assertEqual(display_service("Приём главного врача Петров И.Н."), "Приём главного врача")
+        self.assertEqual(display_service("Коронка (Е.max)"), "Коронка (Е.max)")
         self.assertEqual(doctor_alias(3), "Врач 03")
 
     def test_extra_payment_reads_amounts_from_comments(self):
